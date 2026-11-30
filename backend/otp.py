@@ -1,7 +1,7 @@
 """Sign-in codes by SMS, behind one small interface so a real provider can plug in.
 
 Indian SMS needs DLT registration (entity, sender ID and the exact message template) before any
-provider will deliver it; see the README. The message ends with the app's SMS Retriever hash, so the
+provider will deliver it; see backend/README.md. The message ends with the app's SMS Retriever hash, so the
 Android app reads the code itself without the READ_SMS permission.
 """
 from __future__ import annotations
