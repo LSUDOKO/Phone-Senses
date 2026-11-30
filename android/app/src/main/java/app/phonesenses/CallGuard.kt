@@ -12,9 +12,12 @@ class CallGuard : CallScreeningService() {
         val number = details.handle?.schemeSpecificPart.orEmpty()
         val lang = Store(this).lang.ifEmpty { "en" }
         val text = Strings.t(lang, "call_text") + if (isInternational(number)) " " + Strings.t(lang, "call_intl") else ""
+        // With Protect me automatically on, the watch starts here, in the background. Otherwise Android refuses a
+        // background start and the warning carries a button that starts it.
+        val how = Watch.trigger(this, "call")
+        android.util.Log.i("PhoneSenses", "call warning; watch: $how")
         Notify.warn(this, 3, Strings.t(lang, "call_title"), text, "pause",
-            watchAction = Strings.t(lang, "watch_action").takeIf { Watch.hasUsageAccess(this) })
-        Watch.trigger(this, "call")
+            watchAction = Strings.t(lang, "watch_action").takeIf { how == "tap" })
     }
 
     companion object {

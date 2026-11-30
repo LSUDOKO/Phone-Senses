@@ -54,7 +54,7 @@ class AppTest {
     @Test
     fun pauseScreenOffersOneClearAction() {
         val intent = Intent(context, MainActivity::class.java).putExtra("open", "pause")
-        launch({ it.lang = "en"; it.deviceId = "d"; it.deviceSecret = "s"; it.consented = true
+        launch({ it.lang = "en"; it.deviceId = "d"; it.consented = true
                  it.familyName = "Raju"; it.familyPhone = "+919000000102"; Watch.start(it, "call") }, intent)
         waitFor("Wait a moment before you pay.")
         compose.onNodeWithText("A number that isn't in your contacts called you", substring = true).assertIsDisplayed()
@@ -65,7 +65,7 @@ class AppTest {
     @Test
     fun hindiPauseScreen() {
         val intent = Intent(context, MainActivity::class.java).putExtra("open", "pause")
-        launch({ it.lang = "hi"; it.deviceId = "d"; it.deviceSecret = "s"; it.consented = true; Watch.start(it, "check") }, intent)
+        launch({ it.lang = "hi"; it.deviceId = "d"; it.consented = true; Watch.start(it, "check") }, intent)
         waitFor("भुगतान से पहले एक पल रुकिए।")
         compose.onNodeWithText("आपने जो मैसेज जाँचा", substring = true).assertIsDisplayed()
         compose.onNodeWithText("वापस जाएं").assertIsDisplayed()           // no family saved: go back is the action

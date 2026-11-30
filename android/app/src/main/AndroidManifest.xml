@@ -65,6 +65,19 @@
             </intent-filter>
         </service>
 
+        <!-- Optional "Protect me automatically after calls" (off by default). Reads only call notifications
+             (WhatsApp and other app calls from unsaved numbers) and runs the watch window without a
+             background service start. Never reads message notifications; keeps and sends nothing. -->
+        <service
+            android:name=".CallWatchListener"
+            android:exported="true"
+            android:label="Phone Senses: protect me after calls"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- Runs only during a watch window (default 30 minutes) after a risk trigger, never always-on. -->
         <service
             android:name=".WatchService"

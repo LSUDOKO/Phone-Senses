@@ -271,7 +271,7 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
                             val out = api.call("POST", "/v1/auth/verify", JSONObject()
                                 .put("phone", store.prefs.getString("phone", "")).put("code", code), signed = false)
                             store.deviceId = out.getString("device_id")
-                            store.deviceSecret = out.getString("device_secret")
+                            store.saveDeviceSecret(out.getString("device_secret"))
                             store.prefs.edit().remove("dev_code").apply()
                             screen = "consent"
                         }
@@ -474,6 +474,7 @@ private fun FamilyScreen(lang: String, store: Store, api: Api, go: (suspend () -
                 val whatsapp = runCatching { context.packageManager.getPackageInfo("com.whatsapp", 0) }.isSuccess
                 context.startActivity(if (whatsapp) send.setPackage("com.whatsapp") else Intent.createChooser(send, null))
             })
+            AutoProtectOffer(lang)
         } else {
             Spacer(Modifier.height(8.dp))
             Field(name, { name = it.take(40) }, t("family_name"), tag = "family_name")
@@ -530,10 +531,19 @@ private fun SettingsScreen(lang: String, store: Store, api: Api, go: (suspend ()
             Toggle(t("protect_usage"), Watch.hasUsageAccess(context)) {
                 roleLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Body(t("auto_title"), Modifier.weight(1f))
+                Switch(store.autoProtect && AutoProtect.accessGranted(context), { on ->
+                    store.autoProtect = on
+                    if (on && !AutoProtect.accessGranted(context)) roleLauncher.launch(AutoProtect.settingsIntent(context))
+                    refresh++
+                }, Modifier.testTag("auto_protect"))
+            }
             Body(t("watch_minutes"))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Watch.CHOICES.forEach { n ->
-                    OutlinedButton({ minutes = n; store.watchMinutes = n }, Modifier.weight(1f)) {
+                    OutlinedButton({ minutes = n; store.watchMinutes = n }, Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 10.dp)) {
                         Text((if (minutes == n) "✓ " else "") + Strings.t(lang, "minutes", "n" to n), fontSize = 18.sp, maxLines = 1)
                     }
                 }
@@ -545,5 +555,27 @@ private fun SettingsScreen(lang: String, store: Store, api: Api, go: (suspend ()
                 BigButton(t("yes_delete"), { go { api.call("DELETE", "/v1/me"); onDeleted() } }, colour = Color(0xFFB71C1C))
             }
         }
+    }
+}
+
+/** Offered while the organiser sets up a parent's phone: off by default, and nothing breaks if refused. */
+@Composable
+fun AutoProtectOffer(lang: String) {
+    val context = LocalContext.current
+    val store = remember { Store(context) }
+    var on by remember { mutableStateOf(AutoProtect.on(context)) }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        on = AutoProtect.on(context)
+    }
+    if (on) return
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp))
+        .border(2.dp, Brand.Electric, RoundedCornerShape(16.dp)).padding(18.dp).testTag("auto_offer"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(Strings.t(lang, "auto_title"), style = MaterialTheme.typography.titleLarge)
+        Body(Strings.t(lang, "auto_text", "n" to store.watchMinutes))
+        BigButton(Strings.t(lang, "turn_on"), {
+            store.autoProtect = true
+            if (AutoProtect.accessGranted(context)) on = true else settings.launch(AutoProtect.settingsIntent(context))
+        })
     }
 }
