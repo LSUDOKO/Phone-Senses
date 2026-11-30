@@ -7,11 +7,13 @@ No shell is used, and every endpoint runs a fixed command with validated input.
 ## Install (in Termux)
 ```bash
 pkg update && pkg upgrade -y
-pkg install -y python termux-api git
-git clone https://github.com/LSUDOKO/Phone-Senses.git
-cd Phone-Senses
-python phone_helper/helper.py --pair      # prints the pairing code once
+pkg install -y python termux-api
+pip install phone-senses
+phone-senses-helper --pair                # prints the pairing code once
 ```
+Then run it with `phone-senses-helper` in place of `python phone_helper/helper.py` below.
+Or from source: `pkg install git`, `git clone https://github.com/LSUDOKO/Phone-Senses.git`,
+`cd Phone-Senses`, `python phone_helper/helper.py --pair`.
 Paste the pairing code into the Hermes plugin setting **helper_token**.
 
 ## Run

@@ -14,6 +14,7 @@
   <a href="https://github.com/LSUDOKO/Phone-Senses/releases/latest"><img alt="latest release" src="https://img.shields.io/github/v/release/LSUDOKO/Phone-Senses?color=1F2BFF"></a>
   <img alt="26 tools" src="https://img.shields.io/badge/tools-26-1F2BFF">
   <img alt="Hermes Agent 0.23+" src="https://img.shields.io/badge/Hermes%20Agent-0.23%2B-050507">
+  <a href="https://pypi.org/project/phone-senses/"><img alt="PyPI" src="https://img.shields.io/pypi/v/phone-senses?color=1F2BFF"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-050507">
   <img alt="stdlib only" src="https://img.shields.io/badge/runtime%20deps-none-050507">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-9AA0B4"></a>
@@ -232,6 +233,7 @@ Every tool was run end to end on a **moto g34 5G (Android 15)** with **Hermes Ag
    pkg install -y python termux-api git
    git clone https://github.com/LSUDOKO/Phone-Senses.git && cd Phone-Senses
    python phone_helper/helper.py --pair        # prints your pairing code once
+   # or: pip install phone-senses && phone-senses-helper --pair
    ```
 3. Android permissions for **Termux:API**: SMS, Phone, Call logs, Contacts, Location and Camera.
    Also turn on **Notification access** for Termux:API.

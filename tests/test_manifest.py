@@ -77,3 +77,10 @@ def test_catalog_draft_matches_manifest():
     assert entry["capabilities"]["provides_hooks"] == MANIFEST["provides_hooks"]
     assert entry["requires_hermes"] == MANIFEST["requires_hermes"] and entry["version"] == MANIFEST["version"]
     assert entry["subdir"] == "plugin" and (ROOT / "plugin" / "assets" / "banner.png").is_file()
+
+
+def test_pypi_helper_version_matches_plugin():
+    """`pip install phone-senses` takes its version from the helper; keep it equal to plugin.yaml."""
+    import re
+    helper = (ROOT / "phone_helper" / "helper.py").read_text(encoding="utf-8")
+    assert re.search(r'^VERSION = "([^"]+)"$', helper, re.M).group(1) == MANIFEST["version"]

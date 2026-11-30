@@ -1,0 +1,43 @@
+# PyPI package: the phone helper only (runs in Termux on the phone).
+# The Hermes plugin itself installs with `hermes plugins install`, see README.
+[build-system]
+requires = ["setuptools>=69,<81"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phone-senses"
+dynamic = ["version"]
+description = "Phone helper for Phone Senses: lets Hermes Agent read your Android phone through Termux:API, with approval for every send"
+readme = "phone_helper/README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Arpit Singh" }]
+keywords = ["hermes-agent", "termux", "termux-api", "android", "sms", "upi", "scam-detection"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Operating System :: Android",
+  "Programming Language :: Python :: 3",
+  "Topic :: Communications :: Telephony",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://phone-senses.pages.dev"
+Source = "https://github.com/LSUDOKO/Phone-Senses"
+Changelog = "https://github.com/LSUDOKO/Phone-Senses/blob/main/CHANGELOG.md"
+Issues = "https://github.com/LSUDOKO/Phone-Senses/issues"
+
+[project.scripts]
+phone-senses-helper = "phone_senses_helper.helper:main"
+
+[tool.setuptools]
+package-dir = { phone_senses_helper = "phone_helper" }
+packages = ["phone_senses_helper"]
+
+[tool.setuptools.package-data]
+phone_senses_helper = ["mock_data/*", "mock_data/**/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "phone_senses_helper.helper.VERSION" }
