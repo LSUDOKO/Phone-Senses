@@ -19,9 +19,10 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable
 
-from . import approvals, client, gate, recovery, storage, subscriptions, tripwire, watch
+from . import approvals, client, gate, recovery, storage, subscriptions, watch
 from .client import PhoneError
-from .parsers import bills, deliveries, money, otp, scam
+from .kinward_core import tripwire
+from .kinward_core.parsers import bills, deliveries, money, otp, scam
 
 log = logging.getLogger("phone_senses")
 

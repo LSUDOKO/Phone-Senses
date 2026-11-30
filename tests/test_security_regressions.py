@@ -126,14 +126,14 @@ NOT_DEBITS = [
 
 @pytest.mark.parametrize("sender, body, paise", DEBITS)
 def test_debit_alerts_that_mention_otp_are_kept(sender, body, paise):
-    from phone_senses.parsers import money
+    from phone_senses.kinward_core.parsers import money
     tx = money.parse(sender, 1_796_000_000, body)
     assert tx is not None and tx.amount_paise == paise and tx.direction == "debit"
 
 
 @pytest.mark.parametrize("sender, body", NOT_DEBITS)
 def test_otp_messages_are_still_not_transactions(sender, body):
-    from phone_senses.parsers import money
+    from phone_senses.kinward_core.parsers import money
     assert money.parse(sender, 1_796_000_000, body) is None
 
 
@@ -148,7 +148,7 @@ def test_otp_messages_are_still_not_transactions(sender, body):
     "உங்கள் ஓடிபி 482913",
 ])
 def test_otps_that_must_be_hidden(text):
-    from phone_senses.parsers import otp
+    from phone_senses.kinward_core.parsers import otp
     assert "[OTP hidden]" in otp.mask_text(text), text
 
 
@@ -161,7 +161,7 @@ def test_otps_that_must_be_hidden(text):
     "Rs.1250 debited on 08/11/26, code 482913",
 ])
 def test_numbers_that_are_not_otps_stay_visible(text):
-    from phone_senses.parsers import otp
+    from phone_senses.kinward_core.parsers import otp
     masked = otp.mask_text(text)
     for keep in ("4321", "1234", "560001", "2026", "1250", "08/11/26"):
         if keep in text:
@@ -170,7 +170,7 @@ def test_numbers_that_are_not_otps_stay_visible(text):
 
 @pytest.mark.xfail(strict=True, reason="known limit: a keyword more than 60 characters away is not linked to the code")
 def test_known_limit_far_keyword():
-    from phone_senses.parsers import otp
+    from phone_senses.kinward_core.parsers import otp
     assert "[OTP hidden]" in otp.mask_text("482913 " + "x" * 70 + " is your verification code")
 
 

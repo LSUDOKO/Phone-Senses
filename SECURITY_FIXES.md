@@ -20,6 +20,11 @@ cd /tmp/ps-old && python -m pytest tests/test_security_regressions.py
 
 ## Reviewed issues
 
+Since Phase 1 the parsers and the tripwire live in `plugin/kinward_core/` (`plugin/parsers/x.py` below is now
+`plugin/kinward_core/parsers/x.py`). To rerun the "before" check, use the test file as of `a6de245`:
+`git show a6de245:tests/test_security_regressions.py > /tmp/ps-old/tests/test_security_regressions.py`.
+
+
 | # | Issue | Severity | Reproduced | Fix | Tests |
 |---|---|---|---|---|---|
 | 1 | **OTP oracle.** `phone_sms_list` `query` (and `sms` watch rules) matched the unmasked body, so a search for `482913` or `"482913 is your otp"` confirmed a hidden code. | High | Yes, on `bcfb297` | Normalised SMS carry the masked body; search and watch rules match only masked text (`plugin/tools.py`: `_norm_sms`, `phone_sms_list`) | `test_sms_search_cannot_confirm_a_hidden_otp`, `test_watch_rule_cannot_confirm_a_hidden_otp` |

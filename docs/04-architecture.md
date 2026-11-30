@@ -33,11 +33,18 @@ phone-senses/                    # repo root = plugin root
 ├── tools.py                     # tool handlers (never raise; return JSON strings)
 ├── client.py                    # HTTP client to the helper: signing, timeouts, errors
 ├── approvals.py                 # pre_tool_call hook logic
-├── parsers/
-│   ├── __init__.py
-│   ├── otp.py                   # detect + mask OTPs
-│   ├── money.py                 # bank/UPI SMS → Transaction
-│   └── scam.py                  # scam risk scoring
+├── kinward_core/                # decision engine: pure, stdlib only, relative imports only; also
+│   │                            # packaged on its own by the root pyproject.toml for the backend
+│   ├── decision.py              # Decision {verdict, reasons, confidence, suggested_action}, cascade, check_text
+│   ├── verify.py                # Kin Verify state machine and colour rules
+│   ├── pause.py                 # Pause rules before a payment
+│   ├── tripwire.py              # scam-in-progress engine
+│   ├── templates/en.json, hi.json   # every user-facing sentence, English and Hindi
+│   └── parsers/
+│       ├── otp.py               # detect + mask OTPs
+│       ├── money.py             # bank/UPI SMS → Transaction
+│       ├── bills.py, deliveries.py
+│       └── scam.py              # scam risk scoring, links
 ├── storage.py                   # plugin_db tables + queries
 ├── watch.py                     # watch rules engine
 ├── commands.py                  # /phone slash command
@@ -150,7 +157,7 @@ CREATE TABLE IF NOT EXISTS cursors (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ```
 Store amounts as integer paise (no floats). Do **not** store SMS bodies.
 
-### Money parser (parsers/money.py)
+### Money parser (kinward_core/parsers/money.py)
 - Input: `{sender, date, body}`. Output: `Transaction | None`.
 - Recognise debit/credit keywords (`debited`, `spent`, `paid`, `sent`, `withdrawn` / `credited`,
   `received`, `deposited`), amounts (`Rs`, `Rs.`, `INR`, `₹`, with commas and decimals), account
@@ -160,7 +167,7 @@ Store amounts as integer paise (no floats). Do **not** store SMS bodies.
   transactions, and balance-only messages.
 - Sender IDs look like `AX-HDFCBK`, `VM-SBIINB`, `JD-ICICIT`; strip the prefix.
 
-### Scam scorer (parsers/scam.py)
+### Scam scorer (kinward_core/parsers/scam.py)
 Score 0–100 from weighted rules; `>= 60` = high, `30–59` = medium. Return the reasons, e.g.
 `["urgency: 'account will be blocked'", "link shortener: bit.ly"]`.
 
@@ -172,7 +179,7 @@ Score 0–100 from weighted rules; `>= 60` = high, `30–59` = medium. Return th
 | Android permission missing | `{"ok": false, "error": "permission_denied", "hint": "Settings → Apps → Termux:API → Permissions → SMS"}` |
 | Feature unsupported | `{"ok": false, "error": "not_supported"}` |
 
-## Scam tripwire decision engine (tripwire.py, 0.2.0)
+## Scam tripwire decision engine (kinward_core/tripwire.py, 0.2.0)
 - **Events** from the SIM call log, call notifications of WhatsApp/Telegram/Signal/Zoom/Meet/Skype/Teams/
   imo/Viber (unsaved number = the app shows a number, not a name), notifications (remote-access apps,
   sideloaded APKs, Accessibility takeovers, UPI collect requests, scam scripts in chat apps), SMS (OTPs,

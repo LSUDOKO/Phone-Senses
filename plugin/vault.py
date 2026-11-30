@@ -13,7 +13,7 @@ import logging
 from typing import Any
 
 from . import client, gate, storage
-from .parsers import otp
+from .kinward_core.parsers import otp
 
 log = logging.getLogger("phone_senses")
 
