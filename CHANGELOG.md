@@ -10,6 +10,11 @@ Phone Senses moves from warning to protecting: it checks who is really calling, 
 person before a risky payment, and helps recover money when it has left.
 
 ### Added
+- **`kinward_core`** (`plugin/kinward_core/`): the parsers and the tripwire, plus typed decisions
+  (`verdict` safe / caution / danger / unsure, `reasons`, `confidence`, `suggested_action`), the cascade
+  rule (act when confident, escalate when unsure), "Check anything" for text, Pause rules before a
+  payment, and every user-facing sentence in English and Hindi (`templates/`). Standard library only;
+  the root `pyproject.toml` packages it on its own for the backend.
 - **Decision engine** in the scam tripwire: an explainable score gives `p_scam`, a level with an honest
   **watch** state (unsure, keep watching, no alarm), the coercion level, the amount at risk and an
   **action**: stay quiet, keep watching, verify first, trusted pause or recover.
@@ -22,7 +27,8 @@ person before a risky payment, and helps recover money when it has left.
 - **Scam rules** in Hindi and Hinglish; "digital arrest" / police threats; "keeps you isolated"; and
   global scams: "Hi Mum, new number", gift cards, investment and crypto tips, paid task jobs.
 - `phone_verify`: proves who is on the other end by texting the real person's saved number (reply YES +
-  code). A voice clone cannot pass. Approval required to send.
+  code). A voice clone cannot pass. Approval required to send. States follow Kin Verify: `confirmed`
+  (green), `denied` (red, only for an explicit "no"), `pending` / `expired` (amber: never called a scam).
 - **Trusted pause:** `guardian_name` / `guardian_number` settings; `notify_guardian` on
   `phone_scam_guard` and `phone_watch_check` texts the guardian (approval, rule `phone_guardian_alert`).
 - `phone_incident_mark`: the family's verdict on an alert. A false alarm marks its callers as known and
