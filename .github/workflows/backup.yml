@@ -1,0 +1,37 @@
+# Weekly encrypted database backup, kept outside Neon. pg_dump runs here, and the dump is encrypted to the
+# owner's age PUBLIC key (secret BACKUP_AGE_RECIPIENT) before it is stored. Only the owner's private key, kept
+# offline, can open it. Runs only once the repository variable BACKUPS_ENABLED is 'true'. See DEPLOY_FREE.md.
+name: backup
+
+on:
+  schedule:
+    - cron: "30 21 * * 0"   # Sunday 21:30 UTC = Monday 03:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: ${{ vars.BACKUPS_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL 17 client (pg_dump must be at least as new as Neon's server)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17
+      - uses: astral-sh/setup-uv@v5
+      - name: Dump and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+        run: PATH="/usr/lib/postgresql/17/bin:$PATH" uv run --extra backup python -m backend.backup dump --out backups
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-senses-backup-${{ github.run_number }}
+          path: backups/*.age
+          retention-days: 90
+          if-no-files-found: error

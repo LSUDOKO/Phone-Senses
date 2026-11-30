@@ -92,24 +92,31 @@ Once confirmed, move it to `PAYMENT_APPS`, and add any big bank app that's missi
 
 ## 5. Accounts, approvals and decisions (pilot)
 
-- [ ] **Hosting** for staging and the pilot: the owner's choice and cost.
+- [ ] **Free pilot hosting** set up by the owner as in `DEPLOY_FREE.md`:
+  - [ ] Render web service (Docker, Singapore) and Neon Postgres (Singapore).
+  - [ ] The keep-awake ping is working.
+  - [ ] Backups: weekly backups are enabled, and **one real backup has been downloaded, decrypted and
+        restored** into a scratch database (`tests/test_backup.py` proves the tool; this proves the setup).
+  - [ ] `SERVER_KEY` and the backup private key are stored in the owner's password manager. Losing
+        `SERVER_KEY` signs every phone out.
 - [ ] **DLT registration** for Indian SMS: entity, sender ID and the sign-in template (`backend/README.md`).
       Then a real `OtpProvider` (MSG91 or Firebase).
 - [ ] **WhatsApp templates** approved by Meta in English and Hindi (`docs/WHATSAPP_TEMPLATES.md`).
 - [ ] **Privacy policy** (`site/privacy.html`): yellow blanks filled in (operator, contact, grievance officer,
-      SMS and hosting providers), reviewed by a lawyer, and published at a public URL.
+      SMS provider), reviewed by a lawyer, and published at a public URL. Hosting is filled in: Render and Neon,
+      Singapore, with encrypted backups on GitHub.
 - [ ] **Play Console:**
   - Data Safety, answering the DECIDE rows in `android/PLAY_DATA_SAFETY.md`.
   - The declarations for the foreground service (`specialUse`), Usage access and notification access
     (`android/PLAY_POLICY_NOTES.md`).
   - An internal testing track with the testers' emails.
-- [ ] **Crash reporting:** the owner's choice (options in the latest status report). Update the Data Safety
-      "Crash logs" row and the privacy policy to match.
+- [x] **Crash reporting:** decided, Play Console Android vitals only, with no SDK. The Data Safety "Crash
+      logs" row (not collected) and the privacy policy already match.
 - [ ] **Adults only:** the privacy policy says 18+. Confirm this with the lawyer (the DPDP Act's rules for
       children).
-- [ ] **Database migrations:** the schema changed during the pilot work (feedback, metrics, user status
-      columns), and the backend still uses `create_all`. Add Alembic before the first real deployment, so
-      later changes don't need a fresh database.
+- [x] **Database migrations:** Alembic, run on every start (so on every deploy). A test checks that the
+      migrations build exactly the models. Every schema change needs a new revision:
+      `python -m backend.migrate revision "what changed"`.
 
 ## 6. Hermes plugin users (before merging to `main`)
 

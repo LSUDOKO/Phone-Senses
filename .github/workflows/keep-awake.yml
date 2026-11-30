@@ -1,0 +1,21 @@
+# Keeps the free Render web service awake: it sleeps after 15 minutes without requests, and a cold start
+# takes about a minute, too slow for a WhatsApp reply or a Kin Verify answer. Runs only once the repository
+# variable BACKEND_URL is set (for example https://phone-senses-api.onrender.com). See DEPLOY_FREE.md.
+# GitHub may delay scheduled runs; a free external cron (cron-job.org) can ping as well.
+name: keep-awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: ${{ vars.BACKEND_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: GET /health
+        run: curl -fsS --max-time 100 --retry 2 --retry-delay 5 "${{ vars.BACKEND_URL }}/health"

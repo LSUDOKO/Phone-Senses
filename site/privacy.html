@@ -44,7 +44,7 @@
 <main class="wrap">
 
 <div class="note"><b>Draft for the pilot. Not yet reviewed by a lawyer.</b> Parts in <span class="todo">yellow</span> must be
-filled in before this page is published or linked from Google Play. Last updated: 30 November 2026.</div>
+filled in before this page is published or linked from Google Play. Last updated: 1 December 2026.</div>
 
 <section id="en" lang="en">
 <h2>In short</h2>
@@ -55,6 +55,7 @@ filled in before this page is published or linked from Google Play. Last updated
   <li>Your family only ever gets "Is this really you?" questions, never your messages.</li>
   <li>Most of what we keep is deleted after 24 hours. You can delete everything at any time: in the app,
     Settings → <b>Delete my data</b>; on WhatsApp, send <b>DELETE</b>.</li>
+  <li>During the pilot, our server and database are in <b>Singapore</b>.</li>
 </ul>
 
 <h2>Who we are</h2>
@@ -97,7 +98,10 @@ Contact: <span class="todo">[email]</span>. Grievance Officer: <span class="todo
   <li><b>Meta (WhatsApp)</b> carries messages between you, your family and our WhatsApp helper. Meta's own
     privacy policy applies to WhatsApp.</li>
   <li><b>An SMS provider</b> delivers sign-in codes: <span class="todo">[provider name]</span>.</li>
-  <li><b>Our hosting provider</b> runs our server: <span class="todo">[provider name, country]</span>.</li>
+  <li><b>Render</b> runs our server and <b>Neon</b> runs our database. <b>During the pilot both are in Singapore</b>,
+    so your data is stored outside India. We plan to move it to India later and will tell you before we do.</li>
+  <li><b>Backups:</b> once a week we make a copy of the database, encrypted so that only we can open it. GitHub
+    stores this encrypted copy for up to 90 days.</li>
   <li><b>Crash reports:</b> we don't use a crash-reporting service in the app. If you installed from Google Play and
     chose to share usage and diagnostics with Google, Google may show us crash reports, which do not include your
     messages.</li>
@@ -137,6 +141,7 @@ something goes wrong that affects you, we will tell you and the Data Protection 
   <li>आपके परिवार को सिर्फ़ "क्या यह सच में आप हैं?" वाले सवाल जाते हैं, आपके मैसेज कभी नहीं।</li>
   <li>हम जो रखते हैं, उसमें से ज़्यादातर 24 घंटे में मिट जाता है। आप कभी भी सब कुछ मिटा सकते हैं: ऐप में
     सेटिंग → <b>मेरा डेटा मिटाएं</b>; WhatsApp पर <b>DELETE</b> भेजें।</li>
+  <li>पायलट के दौरान हमारा सर्वर और डेटाबेस <b>सिंगापुर</b> में हैं।</li>
 </ul>
 
 <h2>हम कौन हैं</h2>
@@ -178,7 +183,11 @@ something goes wrong that affects you, we will tell you and the Data Protection 
   <li><b>Meta (WhatsApp)</b> आपके, आपके परिवार के और हमारे WhatsApp सहायक के बीच मैसेज पहुँचाता है। WhatsApp पर Meta
     की अपनी गोपनीयता नीति लागू होती है।</li>
   <li><b>एक SMS कंपनी</b> साइन-इन कोड पहुँचाती है: <span class="todo">[कंपनी का नाम]</span>।</li>
-  <li><b>हमारी होस्टिंग कंपनी</b> हमारा सर्वर चलाती है: <span class="todo">[कंपनी का नाम, देश]</span>।</li>
+  <li><b>Render</b> हमारा सर्वर और <b>Neon</b> हमारा डेटाबेस चलाते हैं। <b>पायलट के दौरान दोनों सिंगापुर में हैं</b>,
+    यानी आपका डेटा भारत के बाहर रखा जाता है। हम इसे बाद में भारत लाने की योजना बना रहे हैं, और ऐसा करने से पहले आपको
+    बताएंगे।</li>
+  <li><b>बैकअप:</b> हफ़्ते में एक बार हम डेटाबेस की एक कॉपी बनाते हैं, जो इस तरह एन्क्रिप्ट होती है कि उसे सिर्फ़ हम खोल
+    सकें। यह एन्क्रिप्ट की हुई कॉपी GitHub पर 90 दिन तक रहती है।</li>
   <li><b>क्रैश रिपोर्ट:</b> ऐप में हम कोई क्रैश-रिपोर्टिंग सेवा इस्तेमाल नहीं करते। अगर आपने Google Play से इंस्टॉल किया
     है और Google के साथ इस्तेमाल और जाँच की जानकारी शेयर करना चुना है, तो Google हमें क्रैश रिपोर्ट दिखा सकता है,
     जिनमें आपके मैसेज नहीं होते।</li>

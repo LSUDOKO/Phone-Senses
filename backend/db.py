@@ -1,8 +1,10 @@
-"""Tables (SQLAlchemy Core: SQLite in dev, Postgres in prod). No message text, screenshot or OTP is ever stored:
-OTPs as a keyed hash, checks not at all, verifications and webhook ids only for RETENTION_HOURS."""
+"""Tables (SQLAlchemy Core: SQLite in dev, Postgres in prod), migrated with Alembic (backend/migrations). No message
+text, screenshot or OTP is ever stored: OTPs as a keyed hash, checks not at all, verifications, feedback and webhook
+ids only for RETENTION_HOURS."""
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 from sqlalchemy import Boolean, Column, Integer, MetaData, String, Table, create_engine, func, select
 from sqlalchemy.engine import Engine
@@ -87,10 +89,24 @@ seen_messages = Table(
 )
 
 
+MIGRATIONS = Path(__file__).with_name("migrations")
+
+
+def alembic_config(conn):
+    from alembic.config import Config
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS))
+    cfg.attributes["connection"] = conn
+    return cfg
+
+
 def connect(url: str) -> Engine:
-    # ponytail: create_all, no migrations; add Alembic before the first schema change in prod
-    engine = create_engine(url, connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
-    metadata.create_all(engine)
+    """The engine, with the database migrated to the latest revision (on every start, so every deploy)."""
+    from alembic import command
+    engine = create_engine(url, pool_pre_ping=True,     # Neon suspends idle compute; reconnect quietly
+                           connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
+    with engine.begin() as conn:
+        command.upgrade(alembic_config(conn), "head")
     return engine
 
 

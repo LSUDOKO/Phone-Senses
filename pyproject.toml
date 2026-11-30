@@ -49,8 +49,10 @@ backend = [
     "fastapi>=0.115,<1",          # HTTP API and webhook
     "uvicorn>=0.30,<1",           # ASGI server
     "sqlalchemy>=2.0.30,<2.1",    # one code path for SQLite (dev) and Postgres (prod)
+    "alembic>=1.13,<2",           # schema migrations, run on every start
 ]
 postgres = ["psycopg[binary]>=3.2,<4"]
+backup = ["pyrage>=1.1,<2"]       # age encryption for the weekly pg_dump (files open with the standard `age` tool)
 dev = [
     "pytest>=8,<10",
     "pytest-cov>=5,<8",

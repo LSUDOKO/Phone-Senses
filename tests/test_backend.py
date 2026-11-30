@@ -38,7 +38,10 @@ class Env:
         url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path}/t.db"    # e.g. a throwaway Postgres
         if os.environ.get("TEST_DATABASE_URL"):
             from sqlalchemy import create_engine
-            metadata.drop_all(create_engine(url))
+            engine = create_engine(url)
+            metadata.drop_all(engine)
+            with engine.begin() as c:
+                c.execute(text("DROP TABLE IF EXISTS alembic_version"))
         self.settings = Settings(server_key="k" * 40, database_url=url,
                                  whatsapp_app_secret="app-secret", whatsapp_verify_token="verify-me",
                                  whatsapp_bot_number="919000000000", android_app_hash="AbCdEfGhIjK")
@@ -557,3 +560,19 @@ def test_staging_hides_codes_and_uses_private_files(tmp_path):
         Settings(env="prod", server_key="k" * 40, otp_provider="file", otp_file="x").checked()
     with pytest.raises(ConfigError):
         Settings(env="staging", server_key="k" * 40, otp_provider="file").checked()
+
+
+def test_migrations_build_exactly_the_models(tmp_path):
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+    from backend import db as bdb
+    url = f"sqlite:///{tmp_path}/m.db"
+    engine = bdb.connect(url)
+    bdb.connect(url)                                                          # a second start is a no-op
+    with engine.connect() as c:
+        assert compare_metadata(MigrationContext.configure(c), metadata) == []
+        head = c.execute(text("select version_num from alembic_version")).scalar()
+    from alembic.script import ScriptDirectory
+    from alembic.config import Config
+    cfg = Config(); cfg.set_main_option("script_location", str(bdb.MIGRATIONS))
+    assert head == ScriptDirectory.from_config(cfg).get_current_head()
