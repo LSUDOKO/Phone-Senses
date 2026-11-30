@@ -105,8 +105,10 @@ def score(body: str) -> dict:
     # (impersonating police, "safe account", screen sharing, WeChat deposits),
     # so they are scored by a second, additive rule set.
     cn = scam_cn.score(text)
+    # An advisory zeroes only the Chinese subtotal (scam_cn does that itself).
+    # Never clamp the base score here: appending a "police notice" phrase to an
+    # English scam must not hide it.
     if cn["advisory"]:
-        total = min(total, 20)
         reasons.append("advisory: official anti-fraud notice")
     total += cn["score"]
     reasons.extend(cn["reasons"])

@@ -149,7 +149,7 @@ def score(body: str) -> dict:
     warned = len(WARNING_WORDS.findall(text))
     denied = NEGATION.sub("", text)          # drop the actions that were negated
     demand = bool(DEMAND.search(denied))
-    advisory = bool((warned >= 2 and not demand) or (PSA_MARKERS.search(text) and warned >= 1))
+    advisory = bool(not demand and (warned >= 2 or (PSA_MARKERS.search(text) and warned >= 1)))
     if advisory:
         total = 0
         reasons.append("public-service advisory (not a scam)")
