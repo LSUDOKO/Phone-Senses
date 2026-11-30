@@ -172,7 +172,7 @@ def test_server_processing_is_disclosed_before_first_use(env):
     env.sign_in(consent=False)
     r = env.call("POST", "/v1/check", {"text": SCAM})
     assert r.status_code == 403 and r.json()["detail"]["error"] == "consent_required"
-    assert "24 hours" in r.json()["detail"]["disclosure"]
+    assert "24 hours" in r.json()["detail"]["disclosure"] and "read on your phone" in r.json()["detail"]["disclosure"]
     assert "सर्वर" in env.call("GET", "/v1/consent?lang=hi").json()["disclosure"]
     env.call("POST", "/v1/consent", {"agree": True})
     assert env.call("POST", "/v1/check", {"text": SCAM}).json()["verdict"] == "danger"
@@ -460,3 +460,12 @@ def test_access_logs_drop_query_strings():
         "127.0.0.1:1", "GET", "/webhook/whatsapp?hub.verify_token=secret&hub.challenge=1", "1.1", 200), None)
     assert main.NoQueryStrings().filter(record) and "secret" not in record.getMessage()
     assert logging.getLogger("uvicorn.access").filters
+
+
+def test_dev_outbox_exists_only_in_dev_with_the_mock(env, tmp_path):
+    env.sign_in()
+    invite_son(env)
+    assert env.http.get("/dev/whatsapp/outbox").json() == {"messages": []}
+    cloud = Settings(server_key="k" * 40, database_url=f"sqlite:///{tmp_path}/c.db", whatsapp_transport="cloud",
+                     whatsapp_token="t", whatsapp_phone_number_id="1", whatsapp_app_secret="s", whatsapp_verify_token="v")
+    assert TestClient(main.create_app(cloud)).get("/dev/whatsapp/outbox").status_code == 404

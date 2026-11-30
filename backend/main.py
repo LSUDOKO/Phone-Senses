@@ -111,7 +111,7 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
     def consented(user: dict = Depends(device_user)) -> dict:
         if not user["consent_at"]:
             raise HTTPException(403, {"error": "consent_required",
-                                      "disclosure": say("consent.server", user["lang"], hours=settings.retention_hours)})
+                                      "disclosure": say("consent.app", user["lang"], hours=settings.retention_hours)})
         return user
 
     @app.exception_handler(FlowError)
@@ -165,7 +165,7 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
     # --- consent and my data --------------------------------------------------------------------
     @app.get("/v1/consent")
     def consent_text(lang: str = "en", user=Depends(device_user)):
-        return {"disclosure": say("consent.server", lang, hours=settings.retention_hours),
+        return {"disclosure": say("consent.app", lang, hours=settings.retention_hours),
                 "agreed": bool(user["consent_at"])}
 
     @app.post("/v1/consent")
@@ -220,6 +220,12 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
     @app.get("/v1/recover")
     def recover(lang: str = "en", user=Depends(device_user)):
         return flows.recover_steps(lang)
+
+    if settings.env == "dev" and isinstance(transport, whatsapp.MockTransport):
+        @app.get("/dev/whatsapp/outbox")
+        def dev_outbox():
+            """Dev only: what the mock would have sent, so a demo or UI test can play the family member."""
+            return {"messages": transport.outbox[-50:]}
 
     # --- WhatsApp webhook -----------------------------------------------------------------------
     @app.get("/webhook/whatsapp")
