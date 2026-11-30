@@ -10,6 +10,12 @@ Phone Senses moves from warning to protecting: it checks who is really calling, 
 person before a risky payment, and helps recover money when it has left.
 
 ### Added
+- **Backend** (`backend/`, FastAPI): the server for the Android app and a WhatsApp bot.
+  - Flows: Check anything (text, links, screenshots through Tesseract), family invite with opt-in, Kin Verify, Recover (India), delete-my-data.
+  - Security: SMS-code sign-in behind an `OtpProvider` interface (dev provider for now), HMAC-signed app requests, and a signed WhatsApp webhook; both fail closed.
+  - Privacy: server processing is disclosed before first use; data is kept 24 hours by default; no message text is stored.
+  - Mock WhatsApp transport for dev and tests. SQLite in dev, Postgres in prod.
+  - Template wording for Meta approval in `docs/WHATSAPP_TEMPLATES.md`.
 - **`kinward_core`** (`plugin/kinward_core/`): the parsers and the tripwire, plus typed decisions
   (`verdict` safe / caution / danger / unsure, `reasons`, `confidence`, `suggested_action`), the cascade
   rule (act when confident, escalate when unsure), "Check anything" for text, Pause rules before a
