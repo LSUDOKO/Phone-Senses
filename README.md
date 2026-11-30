@@ -36,6 +36,23 @@
 
 > *phone-harness gives Hermes hands on your phone. Phone Senses gives it the phone's senses.*
 
+<details>
+<summary><b>Contents</b></summary>
+
+- [See it work](#see-it-work)
+- [Scam tripwire](#scam-tripwire)
+- [What you can ask](#what-you-can-ask)
+- [Tools](#tools)
+- [How it works](#how-it-works)
+- [Tested on a real phone](#tested-on-a-real-phone)
+- [Requirements](#requirements) · [Setup](#setup) · [Settings](#settings) · [Choosing a model](#choosing-a-model) · [Alerts on a schedule](#alerts-on-a-schedule-cron)
+- [Try it without a phone](#try-it-without-a-phone)
+- [Privacy and disclosures](#privacy-and-disclosures)
+- [Limitations](#limitations)
+- [FAQ](#faq)
+- [Development](#development) · [Contributing](#contributing) · [Acknowledgements](#acknowledgements)
+</details>
+
 ## See it work
 Every clip is a **real Hermes Agent session**, step by step. Left: Hermes exactly as it looked in the
 terminal, in its own colours. Right: the phone, recorded at the same moment. Steps along the top show
@@ -61,6 +78,10 @@ The "AnyDesk installed" signal is staged (a labelled test notification); the pho
 <img src="site/media/feature-upi.gif" alt="UPI money received this week (amounts blurred)" width="100%">
 
 ### Scam texts and one-time codes
+Scam scoring covers the English/Indian patterns (fake KYC, UPI refunds, parcel re-delivery fees)
+and the Chinese ones (impersonating police, "safe account", deposit-before-refund, screen sharing,
+task/rebate and loan bait); links on carrier, bank and government domains are not treated as
+phishing, and official anti-fraud advisories are not reported as scams.
 <img src="site/media/feature-scam.gif" alt="Is this SMS a scam: high risk, with the reasons" width="100%">
 <img src="site/media/feature-otp.gif" alt="The OTP stays hidden: revealing it needs approval, nobody approved, so it stayed hidden" width="100%">
 
@@ -313,7 +334,34 @@ Threat model: [`docs/10-security-and-privacy.md`](docs/10-security-and-privacy.m
 - Some phone brands kill background apps. Turn off battery optimisation for Termux.
 - Bank SMS formats vary. The money parser covers the common Indian bank, card and UPI formats.
   Unknown formats are skipped, never guessed.
-- Scam detection is rule-based. It is a warning, not a guarantee.
+- Scam detection is rule-based. It covers English/Indian and Chinese scam patterns.
+  It is a warning, not a guarantee.
+
+## FAQ
+**Does it work on iPhone?**
+No. It needs Termux and Termux:API, which exist only on Android.
+
+**Does my phone need root?**
+No. Termux:API uses normal Android permissions that you grant once.
+
+**Does my SMS go to some server?**
+The plugin talks only to the helper on your own phone. Nothing goes to a third-party service. Your
+model provider sees the tool results Hermes sends it, as with any Hermes tool. OTPs are hidden first.
+
+**Can Hermes send a text or place a call on its own?**
+No. `phone_sms_send`, `phone_call`, `phone_photo` and `phone_otp_reveal` always go through Hermes's
+approval prompt, which shows the exact number and text. In unattended cron runs they are refused.
+
+**Do the phone and the laptop need to be on the same Wi-Fi?**
+Either the same Wi-Fi, or both on [Tailscale](https://tailscale.com) (works from anywhere), or USB with
+`adb forward`. See [Setup](#setup).
+
+**My bank's SMS is not picked up. What now?**
+Unknown formats are skipped, never guessed. Open an issue with a **made-up** example in the same
+format (never paste a real message), or add a parser and a test: see [Contributing](#contributing).
+
+**Can I try it without a phone?**
+Yes. The helper has a `--mock` mode with synthetic data: [Try it without a phone](#try-it-without-a-phone).
 
 ## Why APIs instead of the screen
 Research on mobile agents ([Gu et al., 2026, "Beyond the GUI Paradigm"](https://www.alphaxiv.org/abs/2606.19388))
@@ -349,6 +397,11 @@ Security problems go through [SECURITY.md](SECURITY.md), not public issues.
 If Phone Senses is useful to you, a star helps other Hermes users find it.
 
 [![Star history](https://api.star-history.com/svg?repos=LSUDOKO/Phone-Senses&type=Date)](https://star-history.com/#LSUDOKO/Phone-Senses&Date)
+
+## Acknowledgements
+- [Hermes Agent](https://hermes-agent.nousresearch.com) by Nous Research, the agent this plugin extends.
+- [Termux](https://termux.dev) and [Termux:API](https://wiki.termux.com/wiki/Termux:API), which make the phone's APIs reachable.
+- Everyone who sends parsers, test reports and fixes: see the [contributors](https://github.com/LSUDOKO/Phone-Senses/graphs/contributors).
 
 ## License
 MIT © 2026 Arpit Singh

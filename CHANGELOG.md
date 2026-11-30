@@ -4,6 +4,22 @@ All notable changes to Phone Senses are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Chinese scam rules** (`plugin/parsers/scam_cn.py`). The base scorer covers English and Indian
+  SMS scams, so Chinese samples — impersonating police, "safe account", deposit-before-refund,
+  screen sharing, task/rebate, loan and investment bait, ETC/health-insurance suspension — scored
+  0. The new rule set runs alongside the existing one, discounts links on carrier, bank and
+  government domains, and flags official anti-fraud advisories (which quote scam scripts verbatim)
+  so they are not reported as scams. 12 scam and 8 legitimate Chinese messages are pinned in
+  `tests/test_scam_cn.py`.
+  Thanks to @zimuge-doudou (#2).
+
+### Fixed
+- An official anti-fraud phrase ("警方提示") appended to a scam no longer hides it: an advisory
+  only zeroes the Chinese subtotal, never the English score, and only when the text makes no demand.
+
 ## [0.1.0] - 2026-11-11
 
 First release.

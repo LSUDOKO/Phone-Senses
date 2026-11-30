@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+from . import scam_cn
+
 I = re.IGNORECASE
 URL = re.compile(r"\b((?:https?://|www\.)[^\s]+|(?:bit\.ly|tinyurl\.com|goo\.gl|t\.ly|cutt\.ly|is\.gd|rb\.gy|"
                  r"shorturl\.at|tiny\.cc|ow\.ly)/[^\s]*)", I)
@@ -98,6 +100,18 @@ def score(body: str) -> dict:
         if not digits.startswith(("1800", "1860")) and total >= 20:   # toll-free bank lines are normal
             total += 20
             reasons.append(f"asks you to call a personal number: {m.group(1).strip()}")
+
+    # Chinese scam texts share almost no vocabulary with the rules above
+    # (impersonating police, "safe account", screen sharing, WeChat deposits),
+    # so they are scored by a second, additive rule set.
+    cn = scam_cn.score(text)
+    # An advisory zeroes only the Chinese subtotal (scam_cn does that itself).
+    # Never clamp the base score here: appending a "police notice" phrase to an
+    # English scam must not hide it.
+    if cn["advisory"]:
+        reasons.append("advisory: official anti-fraud notice")
+    total += cn["score"]
+    reasons.extend(cn["reasons"])
 
     total = min(total, 100)
     level = "high" if total >= 60 else "medium" if total >= 30 else "low"
