@@ -84,3 +84,12 @@ def test_pypi_helper_version_matches_plugin():
     import re
     helper = (ROOT / "phone_helper" / "helper.py").read_text(encoding="utf-8")
     assert re.search(r'^VERSION = "([^"]+)"$', helper, re.M).group(1) == MANIFEST["version"]
+
+
+def test_claude_plugin_version_matches_plugin():
+    """The Claude Code plugin and marketplace entry carry the same version as plugin.yaml."""
+    import json
+    plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    assert plugin["version"] == MANIFEST["version"]
+    assert [p["version"] for p in market["plugins"]] == [MANIFEST["version"]]

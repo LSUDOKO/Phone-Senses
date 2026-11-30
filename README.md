@@ -47,6 +47,7 @@
 - [How it works](#how-it-works)
 - [Tested on a real phone](#tested-on-a-real-phone)
 - [Requirements](#requirements) · [Setup](#setup) · [Settings](#settings) · [Choosing a model](#choosing-a-model) · [Alerts on a schedule](#alerts-on-a-schedule-cron)
+- [Use with Claude](#use-with-claude-claude-code-claude-desktop-any-mcp-client)
 - [Try it without a phone](#try-it-without-a-phone)
 - [Privacy and disclosures](#privacy-and-disclosures)
 - [Limitations](#limitations)
@@ -294,6 +295,37 @@ hermes cron create "every 15m" "Run phone_watch_check and tell me about any matc
 hermes cron create "every 1d at 08:00" "Give me my phone brief with phone_brief" --deliver telegram
 ```
 Sending tools are never auto-approved in cron runs. With nobody there to approve, Hermes refuses them.
+
+## Use with Claude (Claude Code, Claude Desktop, any MCP client)
+The same 26 tools also run as an MCP server (`mcp_server/server.py`, standard library only), with the
+same OTP masking and scam scoring. Set up the phone first ([Setup, step 1](#setup)).
+
+**Claude Code** (plugin with the MCP server and the skill):
+```
+/plugin marketplace add LSUDOKO/Phone-Senses
+/plugin install phone-senses@phone-senses
+```
+Claude Code asks for the **Phone helper URL** and the **Pairing code** when you enable it.
+Then ask *"what's my phone battery?"*.
+
+**Claude Desktop or another MCP client:** clone the repo and add to the client's MCP config
+(`claude_desktop_config.json` for Claude Desktop):
+```json
+{
+  "mcpServers": {
+    "phone-senses": {
+      "command": "python3",
+      "args": ["/path/to/Phone-Senses/mcp_server/server.py"],
+      "env": { "PHONE_SENSES_URL": "http://<phone-ip>:8765", "PHONE_SENSES_TOKEN": "<pairing code>" }
+    }
+  }
+}
+```
+**Approvals:** `phone_sms_send`, `phone_call`, `phone_photo` and `phone_otp_reveal` never run silently.
+If the client supports MCP elicitation, the server shows you the exact number and text and waits for
+*Allow*. Otherwise the client's own permission prompt is the approval: these tools are marked
+destructive, so do not add them to an allow list if you want to be asked each time.
+Money and watch data go to `~/.phone-senses-mcp/` (change it with `PHONE_SENSES_DATA`).
 
 ## Try it without a phone
 ```bash

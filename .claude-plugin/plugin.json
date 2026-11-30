@@ -1,0 +1,35 @@
+{
+  "name": "phone-senses",
+  "version": "0.2.0",
+  "description": "Give Claude your own Android phone's senses through Termux:API: notifications, SMS, UPI money, bills, a live scam tripwire and find my phone. Sending, calling, photos and OTP reveal ask you first.",
+  "author": { "name": "Arpit Singh", "url": "https://github.com/LSUDOKO" },
+  "homepage": "https://phone-senses.pages.dev",
+  "repository": "https://github.com/LSUDOKO/Phone-Senses",
+  "license": "MIT",
+  "keywords": ["android", "termux", "sms", "notifications", "upi", "scam-detection", "find-my-phone", "mcp"],
+  "skills": "./plugin/skills/",
+  "userConfig": {
+    "helper_url": {
+      "type": "string",
+      "title": "Phone helper URL",
+      "description": "Address printed by the helper on your phone, like http://<phone-ip>:8765 (Wi-Fi or Tailscale IP)",
+      "default": "http://127.0.0.1:8765"
+    },
+    "pairing_code": {
+      "type": "string",
+      "title": "Pairing code",
+      "description": "Printed once by 'phone-senses-helper --pair' (or 'python phone_helper/helper.py --pair') in Termux",
+      "sensitive": true
+    }
+  },
+  "mcpServers": {
+    "phone-senses": {
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp_server/server.py"],
+      "env": {
+        "PHONE_SENSES_URL": "${user_config.helper_url}",
+        "PHONE_SENSES_TOKEN": "${user_config.pairing_code}"
+      }
+    }
+  }
+}
