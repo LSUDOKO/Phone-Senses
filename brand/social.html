@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- GitHub social preview, 1280x640. Render, then convert (GitHub limit 1 MB):
+     google-chrome-stable --headless=new --hide-scrollbars --virtual-time-budget=8000 --window-size=1280,640 --screenshot=social.png social.html
+     ffmpeg -y -i social.png -q:v 2 social.jpg && rm social.png -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Geist+Mono:wght@400;500&family=Geist:wght@400;500&display=block" rel="stylesheet">
+<style>
+  html,body{margin:0;width:1280px;height:640px;overflow:hidden;background:#F1F1EE}
+  .stage{position:relative;width:1280px;height:640px;color:#fff}
+  svg.bg{position:absolute;inset:0}
+  .mono{font-family:"Geist Mono",monospace;letter-spacing:.06em;text-transform:uppercase}
+  .title{position:absolute;left:0;right:0;top:206px;display:flex;justify-content:center;align-items:center;gap:26px}
+  .title h1{margin:0;font-family:Archivo;font-weight:800;font-stretch:112%;font-size:118px;letter-spacing:-4px;line-height:1;
+    background:linear-gradient(#fff 0%,#e4e4e8 48%,#a9a9b2 52%,#d6d6dc 100%);-webkit-background-clip:text;color:transparent}
+  .tag{position:absolute;left:0;right:0;top:352px;text-align:center;font-family:Geist,sans-serif;font-size:32px;color:#E4E6F2}
+  .tag b{color:#fff;font-weight:500}
+  .chips{position:absolute;left:0;right:0;top:428px;display:flex;justify-content:center;gap:12px}
+  .chip{font-size:17px;padding:10px 16px;border:1px solid rgba(255,255,255,.38);border-radius:999px;background:rgba(5,5,7,.35)}
+  .corner{position:absolute;font-size:16px;color:#050507;opacity:.78}
+</style></head><body><div class="stage">
+<svg class="bg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <filter id="bx" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="75"/></filter>
+    <filter id="bl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="58"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.55 0"/>
+    </filter>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff"/><stop offset="0.48" stop-color="#e4e4e8"/>
+      <stop offset="0.52" stop-color="#a9a9b2"/><stop offset="1" stop-color="#d6d6dc"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-14 640 320)">
+    <ellipse cx="620" cy="320" rx="640" ry="330" fill="#1F2BFF" filter="url(#bx)"/>
+    <ellipse cx="660" cy="330" rx="470" ry="215" fill="#050507" filter="url(#bl)"/>
+  </g>
+  <rect width="1280" height="640" filter="url(#grain)" opacity="0.5"/>
+  <g stroke="#fff" stroke-opacity="0.28" stroke-dasharray="3 5">
+    <line x1="0" y1="190" x2="1280" y2="190"/><line x1="0" y1="510" x2="1280" y2="510"/>
+  </g>
+</svg>
+<div class="title">
+  <svg width="84" height="84" viewBox="10 -2 54 64" fill="url(#chrome)" style="overflow:visible">
+    <defs><linearGradient id="chrome2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff"/><stop offset="0.48" stop-color="#e4e4e8"/>
+      <stop offset="0.52" stop-color="#a9a9b2"/><stop offset="1" stop-color="#d6d6dc"/></linearGradient></defs>
+    <g fill="url(#chrome2)">
+      <rect x="12" y="4" width="10" height="56"/><rect x="12" y="4" width="22" height="10"/>
+      <rect x="12" y="50" width="38" height="10"/><rect x="40" y="24" width="10" height="36"/>
+      <rect x="42" y="4" width="10" height="10"/><rect x="56" y="0" width="6" height="6"/>
+    </g>
+  </svg>
+  <h1>Phone Senses</h1>
+</div>
+<div class="tag">Give <b>Hermes Agent</b> the senses of your Android phone.</div>
+<div class="chips mono">
+  <span class="chip">Notifications</span><span class="chip">SMS</span><span class="chip">UPI money</span>
+  <span class="chip">Scam tripwire</span><span class="chip">Find my phone</span><span class="chip">Asks before sending</span>
+</div>
+<div class="corner mono" style="left:48px;top:44px">Hermes Agent plugin</div>
+<div class="corner mono" style="right:48px;top:44px">v0.1.0 · MIT · open source</div>
+<div class="corner mono" style="left:48px;bottom:42px">github.com/LSUDOKO/Phone-Senses</div>
+<div class="corner mono" style="right:48px;bottom:42px">Termux:API · stdlib only</div>
+</div></body></html>
