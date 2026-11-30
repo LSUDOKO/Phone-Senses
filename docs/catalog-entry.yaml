@@ -9,7 +9,7 @@ description: "Give Hermes your own Android phone's senses through Termux:API: no
 maintainer: LSUDOKO
 tier: community
 category: tools
-version: "0.1.0"
+version: "0.2.0"
 requires_hermes: ">=0.23.0"
 docs_url: https://github.com/LSUDOKO/Phone-Senses#readme
 image: https://raw.githubusercontent.com/LSUDOKO/Phone-Senses/ebf7004c2d9160670c44a77e415f0c117039cddc/plugin/assets/banner.png

@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import commands  # noqa: E402  (sibling module; this file runs as a script)
 from commands import HelperError  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 MAX_SKEW_S = 60
 NONCE_CACHE = 1000
 MAX_BODY = 64 * 1024
