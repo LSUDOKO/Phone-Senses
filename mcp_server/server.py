@@ -17,16 +17,26 @@ Approvals: sending an SMS, placing a call, taking a photo and revealing an OTP n
 When the client supports MCP elicitation, the server itself asks you to confirm the exact action.
 Otherwise the client's own per-tool permission prompt is the approval (these tools are marked
 destructive); never add them to an allow list if you want to be asked every time.
+
+Remote mode (`--http`): serves MCP over HTTP (streamable HTTP, JSON responses) for claude.ai, the
+Claude apps and other remote clients, usually on the phone itself behind a Cloudflare Tunnel. Every
+request needs the access key, either in the path (/mcp/<key>) or as `Authorization: Bearer <key>`.
+Remote mode leaves out the four action tools unless started with `--allow-actions`.
 """
 from __future__ import annotations
 
+import argparse
 import base64
+import hmac
+import secrets
+import threading
 import importlib.util
 import json
 import os
 import re
 import sqlite3
 import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -93,8 +103,9 @@ def load_plugin():
 
 
 class Server:
-    def __init__(self, ps, stdin=sys.stdin, stdout=sys.stdout):
+    def __init__(self, ps, stdin=sys.stdin, stdout=sys.stdout, remote: bool = False, allow_actions: bool = True):
         self.ps, self.stdin, self.stdout = ps, stdin, stdout
+        self.remote, self.allow_actions = remote, allow_actions
         self.can_elicit = False
         self.next_id = 0
         self.pending: list[dict] = []   # messages read while waiting for an elicitation answer
@@ -137,6 +148,8 @@ class Server:
     def tools(self) -> list[dict]:
         out = []
         for name, schema in self.ps.TOOL_SCHEMAS.items():
+            if not self.allow_actions and name in self.ps.approvals.NEEDS_APPROVAL:
+                continue
             fn = schema.get("function", schema)
             out.append({
                 "name": name,
@@ -167,6 +180,10 @@ class Server:
         if handler is None:
             return {"content": [{"type": "text", "text": json.dumps({"ok": False, "error": f"unknown tool {name}"})}],
                     "isError": True}
+        if not self.allow_actions and name in self.ps.approvals.NEEDS_APPROVAL:
+            text = json.dumps({"ok": False, "error": "disabled",
+                               "message": "Action tools are off on this remote server (start it with --allow-actions)."})
+            return {"content": [{"type": "text", "text": text}], "isError": True}
         if not self.approved(name, args):
             text = json.dumps({"ok": False, "error": "denied", "message": "You did not approve this, so nothing was done."})
             return {"content": [{"type": "text", "text": text}], "isError": True}
@@ -188,7 +205,8 @@ class Server:
         if method is None or mid is None:   # notifications and stray responses need no answer
             return None
         if method == "initialize":
-            self.can_elicit = "elicitation" in (params.get("capabilities") or {})
+            # Over HTTP the server cannot ask mid-call (no SSE stream), so it never elicits there.
+            self.can_elicit = not self.remote and "elicitation" in (params.get("capabilities") or {})
             asked = params.get("protocolVersion")
             result = {"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                       "capabilities": {"tools": {}}, "serverInfo": SERVER_INFO,
@@ -214,8 +232,95 @@ class Server:
                 self.send(reply)
 
 
-def main() -> None:
-    Server(load_plugin()).serve()
+def access_key(path: Path) -> str:
+    """Read the remote access key, creating a random one (mode 600) on first use."""
+    if path.is_file() and path.read_text(encoding="utf-8").strip():
+        return path.read_text(encoding="utf-8").strip()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    key = secrets.token_urlsafe(32)
+    path.write_text(key + "\n", encoding="utf-8")
+    path.chmod(0o600)
+    return key
+
+
+def make_http_handler(server: Server, key: str):
+    lock = threading.Lock()   # one tool call at a time, as over stdio
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "PhoneSensesMCP"
+
+        def log_message(self, *args):   # never log request lines: the path may hold the key
+            pass
+
+        def _send(self, code: int, body: dict | None = None) -> None:
+            data = json.dumps(body).encode() if body is not None else b""
+            self.send_response(code)
+            if body is not None:
+                self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _authorized(self) -> bool:
+            path = self.path.split("?", 1)[0].rstrip("/")
+            bearer = self.headers.get("Authorization", "")
+            given = path[len("/mcp/"):] if path.startswith("/mcp/") else (
+                bearer[7:].strip() if path == "/mcp" and bearer.lower().startswith("bearer ") else "")
+            return bool(given) and hmac.compare_digest(given.encode(), key.encode())
+
+        def do_GET(self):   # no server-initiated stream
+            self._send(405 if self._authorized() else 401, None if self._authorized() else {"error": "unauthorized"})
+
+        def do_DELETE(self):
+            self._send(405 if self._authorized() else 401)
+
+        def do_POST(self):
+            if not self._authorized():
+                return self._send(401, {"error": "unauthorized"})
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 1024 * 1024:
+                return self._send(413, {"error": "too large"})
+            try:
+                msg = json.loads(self.rfile.read(length) or b"null")
+            except ValueError:
+                return self._send(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
+            if not isinstance(msg, dict):
+                return self._send(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}})
+            with lock:
+                try:
+                    reply = server.handle(msg)
+                except Exception as exc:
+                    reply = {"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32603, "message": str(exc)}}
+            if reply is None:
+                return self._send(202)
+            self._send(200, reply)
+
+    return Handler
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="Phone Senses MCP server (stdio by default)")
+    ap.add_argument("--http", action="store_true", help="serve MCP over HTTP for remote clients (claude.ai, apps)")
+    ap.add_argument("--host", default="127.0.0.1", help="with --http: address to listen on (keep 127.0.0.1 behind a tunnel)")
+    ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--allow-actions", action="store_true",
+                    help="with --http: also offer SMS send, call, photo and OTP reveal (the client's prompt approves)")
+    ap.add_argument("--key-file", default=str(Path.home() / ".phone-senses" / "mcp-key"))
+    args = ap.parse_args(argv)
+    ps = load_plugin()
+    if not args.http:
+        Server(ps).serve()
+        return
+    key = access_key(Path(args.key_file).expanduser())
+    server = Server(ps, remote=True, allow_actions=args.allow_actions)
+    httpd = ThreadingHTTPServer((args.host, args.port), make_http_handler(server, key))
+    print(f"Phone Senses MCP listening on http://{args.host}:{args.port}/mcp", flush=True)
+    print(f"Connector URL path (keep it secret): /mcp/{key}", flush=True)
+    print("Action tools (SMS send, call, photo, OTP): " + ("ON" if args.allow_actions else "off"), flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

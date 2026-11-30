@@ -97,3 +97,87 @@ def test_unknown_method_is_an_error(mock_server, tmp_path):
         assert c.request("resources/list")["error"]["code"] == -32601
     finally:
         c.close()
+
+
+# --- remote mode (--http) ------------------------------------------------------
+
+import socket
+import time
+import urllib.error
+import urllib.request
+
+
+class Remote:
+    def __init__(self, mock_server, tmp_path, *flags: str):
+        url, secret, _ = mock_server
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        keyfile = tmp_path / "mcp-key"
+        env = {**os.environ, "PHONE_SENSES_URL": url, "PHONE_SENSES_TOKEN": secret, "PHONE_SENSES_DATA": str(tmp_path)}
+        self.p = subprocess.Popen([sys.executable, str(SERVER), "--http", "--port", str(self.port),
+                                   "--key-file", str(keyfile), *flags],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+        for _ in range(100):
+            if keyfile.exists() and keyfile.read_text().strip():
+                try:
+                    socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
+                    break
+                except OSError:
+                    pass
+            time.sleep(0.05)
+        self.key = keyfile.read_text().strip()
+
+    def post(self, path: str, msg: dict, headers: dict | None = None) -> tuple[int, dict | None]:
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=json.dumps(msg).encode(),
+                                     headers={"Content-Type": "application/json", **(headers or {})})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                body = r.read()
+                return r.status, json.loads(body) if body else None
+        except urllib.error.HTTPError as e:
+            return e.code, None
+
+    def rpc(self, method: str, params: dict | None = None) -> dict:
+        return self.post(f"/mcp/{self.key}", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}})[1]
+
+    def close(self) -> None:
+        self.p.terminate()
+        self.p.wait(timeout=5)
+
+
+def test_remote_needs_the_key(mock_server, tmp_path):
+    r = Remote(mock_server, tmp_path)
+    try:
+        msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        assert r.post("/mcp/wrong", msg)[0] == 401
+        assert r.post("/mcp", msg)[0] == 401
+        assert r.post("/mcp", msg, {"Authorization": f"Bearer {r.key}"})[0] == 200
+        assert r.post(f"/mcp/{r.key}", {"jsonrpc": "2.0", "method": "notifications/initialized"})[0] == 202
+    finally:
+        r.close()
+
+
+def test_remote_reads_but_hides_actions_by_default(mock_server, tmp_path):
+    _, _, app = mock_server
+    r = Remote(mock_server, tmp_path)
+    try:
+        assert r.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {"elicitation": {}}})["result"]
+        names = {t["name"] for t in r.rpc("tools/list")["result"]["tools"]}
+        assert "phone_status" in names and not names & {"phone_sms_send", "phone_call", "phone_photo", "phone_otp_reveal"}
+        status = r.rpc("tools/call", {"name": "phone_status", "arguments": {}})["result"]
+        assert json.loads(status["content"][0]["text"])["ok"] is True
+        sent = r.rpc("tools/call", {"name": "phone_sms_send", "arguments": {"to": "+919000000001", "text": "hi"}})
+        assert sent["result"]["isError"] is True
+        assert not any("termux-sms-send" in argv[0] for argv, _ in app.runner.calls)
+    finally:
+        r.close()
+
+
+def test_remote_allow_actions_lists_them(mock_server, tmp_path):
+    r = Remote(mock_server, tmp_path, "--allow-actions")
+    try:
+        names = {t["name"] for t in r.rpc("tools/list")["result"]["tools"]}
+        assert "phone_sms_send" in names and len(names) == 26
+    finally:
+        r.close()
