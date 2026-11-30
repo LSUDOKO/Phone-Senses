@@ -100,9 +100,18 @@ def alembic_config(conn):
     return cfg
 
 
+def sqlalchemy_url(url: str) -> str:
+    """Accept the plain URL Neon or Render shows ('postgresql://' or 'postgres://') and use the psycopg driver."""
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def connect(url: str) -> Engine:
     """The engine, with the database migrated to the latest revision (on every start, so every deploy)."""
     from alembic import command
+    url = sqlalchemy_url(url)
     engine = create_engine(url, pool_pre_ping=True,     # Neon suspends idle compute; reconnect quietly
                            connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
     with engine.begin() as conn:

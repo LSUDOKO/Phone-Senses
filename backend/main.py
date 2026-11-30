@@ -24,7 +24,6 @@ from .db import devices, otp_challenges, users
 from .flows import FlowError
 
 log = logging.getLogger("phone_senses.backend")
-PURGE_EVERY_S = 600
 
 
 class NoQueryStrings(logging.Filter):
@@ -97,7 +96,7 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
         async def loop():
             while True:                     # retention holds even when nobody uses the service
                 purge_now()
-                await asyncio.sleep(PURGE_EVERY_S)
+                await asyncio.sleep(settings.purge_interval_minutes * 60)
         task = asyncio.create_task(loop())
         yield
         task.cancel()
@@ -136,6 +135,7 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
 
     @app.get("/health")
     def health():
+        """For load balancers and the keep-awake ping: never touches the database, so Neon can sleep."""
         return {"ok": True}
 
     # --- sign in --------------------------------------------------------------------------------

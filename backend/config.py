@@ -15,6 +15,7 @@ class Settings:
     database_url: str = "sqlite:///./phone_senses_dev.db"
     server_key: str = ""                               # signs device secrets and hashes OTPs; 32+ chars
     retention_hours: int = 24
+    purge_interval_minutes: int = 60                   # each purge wakes the database (Neon free: keep this hourly)
     otp_provider: str = "dev"                          # dev | file (dev/staging only); MSG91 / Firebase plug in at otp.make_provider
     otp_file: str = ""                                 # file provider: where the stand-in "SMS network" writes
     android_app_hash: str = ""                         # SMS Retriever hash of the signed app (11 chars)
@@ -46,6 +47,8 @@ class Settings:
             raise ConfigError("SERVER_KEY must be at least 32 characters (python -c 'import secrets; print(secrets.token_hex(32))')")
         if not 1 <= self.retention_hours <= 24 * 30:
             raise ConfigError("RETENTION_HOURS must be between 1 and 720")
+        if not 5 <= self.purge_interval_minutes <= 24 * 60:
+            raise ConfigError("PURGE_INTERVAL_MINUTES must be between 5 and 1440")
         if self.whatsapp_transport not in ("mock", "cloud"):
             raise ConfigError("WHATSAPP_TRANSPORT must be mock or cloud")
         if self.otp_provider == "file" and not self.otp_file:

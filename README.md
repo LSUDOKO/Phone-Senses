@@ -113,7 +113,8 @@ Phone Senses is four parts in one repository. They share one decision engine.
 | **Decision engine** (`plugin/kinward_core/`) | Standard library only. Scam and link checks, OTP and UPI parsers, typed decisions with the act-or-escalate cascade, the Kin Verify state machine, Pause rules, and every sentence in English and Hindi. | [`docs/04-architecture.md`](docs/04-architecture.md) |
 | **Hermes Agent plugin** (`plugin/`, `phone_helper/`) | The original Phone Senses: your Android phone's senses for [Hermes Agent](https://hermes-agent.nousresearch.com) through Termux:API, with a live scam tripwire, and rules, fingerprint countersign, a code vault and receipts for every agent. | [`docs/hermes-plugin.md`](docs/hermes-plugin.md) |
 
-Pilot: [`PILOT_PLAN.md`](PILOT_PLAN.md), the setup guides ([English](docs/pilot/SETUP_GUIDE.en.md),
+Deploying for ₹0 (Render + Neon, Singapore): [`DEPLOY_FREE.md`](DEPLOY_FREE.md); later to a paid India server:
+[`MOVE_TO_PAID.md`](MOVE_TO_PAID.md). Pilot: [`PILOT_PLAN.md`](PILOT_PLAN.md), the setup guides ([English](docs/pilot/SETUP_GUIDE.en.md),
 [हिंदी](docs/pilot/SETUP_GUIDE.hi.md)), [`android/PLAY_DATA_SAFETY.md`](android/PLAY_DATA_SAFETY.md).
 Agents (design only): [`docs/AGENT_LAYER.md`](docs/AGENT_LAYER.md).
 

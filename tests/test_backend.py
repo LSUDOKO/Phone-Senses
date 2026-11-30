@@ -576,3 +576,14 @@ def test_migrations_build_exactly_the_models(tmp_path):
     from alembic.config import Config
     cfg = Config(); cfg.set_main_option("script_location", str(bdb.MIGRATIONS))
     assert head == ScriptDirectory.from_config(cfg).get_current_head()
+
+
+def test_plain_postgres_urls_are_accepted_and_purge_interval_is_bounded():
+    from backend.db import sqlalchemy_url
+    assert sqlalchemy_url("postgresql://u:p@ep-x.ap-southeast-1.aws.neon.tech/db?sslmode=require") == \
+        "postgresql+psycopg://u:p@ep-x.ap-southeast-1.aws.neon.tech/db?sslmode=require"
+    assert sqlalchemy_url("postgres://u@h/db") == "postgresql+psycopg://u@h/db"
+    assert sqlalchemy_url("sqlite:///x.db") == "sqlite:///x.db"
+    assert Settings(server_key="k" * 40).purge_interval_minutes == 60
+    with pytest.raises(ConfigError):
+        Settings(server_key="k" * 40, purge_interval_minutes=1).checked()
