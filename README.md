@@ -139,7 +139,7 @@ cd android && ./gradlew :app:testDebugUnitTest                  # Android JVM te
 ```
 
 **Latest results:**
-- Python: 386 passed, 1 expected failure (a documented OTP-detection limit). The backend tests also pass
+- Python: 393 passed, 1 expected failure (a documented OTP-detection limit), 1 skipped (the backup test, which needs a local Postgres). The backend tests also pass
   on PostgreSQL 16.
 - Android: 6 JVM tests, and 8 instrumented tests on an API 35 emulator. The instrumented tests run
   onboarding → Check anything → family invite → Kin Verify amber, then red, end to end; they also cover
@@ -153,7 +153,9 @@ template (its text is in `backend/otp.py`), then plug a provider such as MSG91 o
 `OtpProvider` interface. Details: [`backend/README.md`](backend/README.md).
 
 WhatsApp messages the bot starts itself need **Meta-approved templates**, drafted in English and Hindi in
-[`docs/WHATSAPP_TEMPLATES.md`](docs/WHATSAPP_TEMPLATES.md).
+[`docs/WHATSAPP_TEMPLATES.md`](docs/WHATSAPP_TEMPLATES.md). What each message costs, and a free in-app fallback for
+Kin Verify: [`docs/WHATSAPP_COSTS.md`](docs/WHATSAPP_COSTS.md). The free pilot signs people in with single-use invite
+codes instead of SMS (`backend/README.md`).
 
 ### Rules the code follows
 
