@@ -17,3 +17,6 @@ demo/film/.venv/
 demo/film/footage/
 demo/film/.fonts/
 .tts/
+dist/
+build/
+*.egg-info/
