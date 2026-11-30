@@ -327,6 +327,30 @@ If the client supports MCP elicitation, the server shows you the exact number an
 destructive, so do not add them to an allow list if you want to be asked each time.
 Money and watch data go to `~/.phone-senses-mcp/` (change it with `PHONE_SENSES_DATA`).
 
+### Remote: claude.ai, the Claude apps, any remote MCP client
+Run the MCP server on the phone itself and give it an HTTPS address with a free
+[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
+(no Cloudflare account needed). In Termux, from the Phone-Senses folder:
+```bash
+pkg install cloudflared
+bash scripts/phone-remote.sh                  # read-only tools
+bash scripts/phone-remote.sh --allow-actions  # also SMS send, call, photo, OTP reveal
+```
+It prints a connector URL like `https://<random>.trycloudflare.com/mcp/<key>`. In claude.ai or the
+Claude app open **Settings → Connectors → Add custom connector** and paste it. In Claude Code:
+`claude mcp add --transport http phone-senses <url>`. Try it on a laptop first with
+`PS_HELPER_ARGS=--mock bash scripts/phone-remote.sh`.
+
+- **The URL is the password.** Anyone holding it can read your phone. The key lives in
+  `~/.phone-senses/mcp-key`; delete that file to get a new key on the next start.
+  `Authorization: Bearer <key>` against `/mcp` works too.
+- **Action tools are off by default** in remote mode: they appear only with `--allow-actions`, and
+  then the client's own tool-approval prompt is the only check, so keep "ask every time" on for them.
+- **What leaves the phone:** there is no Phone Senses server in the middle. The tunnel runs on
+  Cloudflare's network, which carries the traffic (HTTPS to the phone ends at Cloudflare's edge), and
+  the tool results go to whichever Claude client you connected. The quick-tunnel URL changes on every
+  start; for a fixed address use a named tunnel on your own Cloudflare account.
+
 ## Try it without a phone
 ```bash
 python phone_helper/helper.py --pair --secret-file /tmp/ps-secret
