@@ -45,9 +45,12 @@ from commands import HelperError  # noqa: E402
 
 VERSION = "0.2.0"
 MAX_SKEW_S = 60
-NONCE_CACHE = 1000
+REQUEST_TIMEOUT_S = 15        # a client that stops sending mid-request frees its thread after this
 MAX_BODY = 64 * 1024
 GENERAL_RATE = (10, 1.0)      # 10 signed requests per second
+# A signed request is accepted for up to 2 x MAX_SKEW_S (a client clock up to a minute ahead), so the
+# nonce cache must outlast every signed request the rate limit allows in that time.
+NONCE_CACHE = int(GENERAL_RATE[0] / GENERAL_RATE[1] * 2 * MAX_SKEW_S * 2)
 ANON_RATE = (10, 1.0)         # unsigned pings and failed signatures get their own bucket
 SENSITIVE_RATE = (5, 60.0)    # 5 per minute for sms/send and call
 DEFAULT_SECRET_FILE = Path.home() / ".phone-senses" / "secret"
@@ -280,6 +283,7 @@ class App:
 def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         server_version = f"PhoneSenses/{VERSION}"
+        timeout = REQUEST_TIMEOUT_S   # socket timeout: no thread waits forever on a slow or silent client
         sys_version = ""
 
         def _serve(self, method: str) -> None:
