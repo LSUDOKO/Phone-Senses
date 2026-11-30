@@ -18,6 +18,15 @@ clear action per screen.
 Sign-in is a phone number and an SMS code, read with the SMS Retriever API (no SMS permission). See
 `PLAY_POLICY_NOTES.md` for every permission and why.
 
+## Look
+
+The brand comes from `brand/banner.svg` and `brand/mark.svg`:
+- The chrome mark and the "Phone Senses" wordmark (Archivo ExtraBold, subset to those letters,
+  SIL Open Font License) sit on near-black `#050507` with an electric-blue `#1F2BFF` halo.
+  They appear in the launcher icon, the splash screen and the header of the first and Home screens.
+- Pages are off-white `#F1F1EE` with near-black text.
+- Electric blue is used for buttons only, never for a verdict. Red, amber and green keep their meaning.
+
 ## Build and run on the emulator
 
 You need JDK 17, the Android SDK (platform 35) and an emulator image with Google Play services

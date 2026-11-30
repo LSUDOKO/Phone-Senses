@@ -39,6 +39,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -87,18 +98,51 @@ private val TONES = mapOf(
     "safe" to Tone(Color(0xFFE8F5E9), Color(0xFF1B5E20), "✓"),
 )
 
+/** Brand tokens from brand/banner.svg. Electric blue is for actions only, never for a verdict, so it can't be
+ *  mistaken for "safe" or "danger". White on Electric is 7.4:1, Ink on Paper about 17:1 (WCAG AAA). */
+object Brand {
+    val Electric = Color(0xFF1F2BFF)
+    val Ink = Color(0xFF050507)
+    val Paper = Color(0xFFF1F1EE)
+    val Chrome = Brush.verticalGradient(0f to Color(0xFFFFFFFF), 0.48f to Color(0xFFE4E4E8),
+        0.52f to Color(0xFFA9A9B2), 1f to Color(0xFFD6D6DC))
+    // Archivo ExtraBold at 112% width, subset to "Phone Senses" (SIL Open Font License). The wordmark only:
+    // Archivo has no Devanagari, so every sentence uses the phone's own fonts.
+    val Wordmark = FontFamily(Font(R.font.archivo_wordmark))
+    private val BLOCKS = listOf(Rect(12f, 4f, 22f, 60f), Rect(12f, 4f, 34f, 14f), Rect(12f, 50f, 50f, 60f),
+        Rect(40f, 24f, 50f, 60f), Rect(42f, 4f, 52f, 14f), Rect(56f, 0f, 62f, 6f))
+
+    /** The mark (brand/mark.svg): a phone frame built from blocks; its corner breaks off as a sensing pixel. */
+    @Composable
+    fun Mark(size: Dp, brush: Brush = Chrome) = Canvas(Modifier.size(size)) {
+        val k = this.size.minDimension / 64f
+        BLOCKS.forEach { r -> drawRect(brush, Offset(r.left * k, r.top * k), Size(r.width * k, r.height * k)) }
+    }
+
+    /** The banner in miniature: chrome mark and wordmark on near-black with the electric-blue glow. */
+    @Composable
+    fun Header() = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Electric)
+        .background(Brush.radialGradient(0f to Ink, 0.55f to Ink.copy(alpha = 0.9f), 1f to Color.Transparent, radius = 620f))
+        .padding(horizontal = 20.dp, vertical = 28.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Mark(44.dp)
+        Text("Phone Senses", style = TextStyle(brush = Chrome, fontFamily = Wordmark, fontSize = 34.sp, letterSpacing = (-1).sp))
+    }
+}
+
 @Composable
 fun PhoneSensesTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = lightColorScheme(primary = Color(0xFF1B5E20), secondary = Color(0xFF37474F)),
+    colorScheme = lightColorScheme(primary = Brand.Electric, onPrimary = Color.White, secondary = Brand.Ink,
+        background = Brand.Paper, onBackground = Brand.Ink, surface = Brand.Paper, onSurface = Brand.Ink),
     typography = Big, content = content)
 
 @Composable
 private fun Page(title: String, onBack: (() -> Unit)?, lang: String, content: @Composable ColumnScope.() -> Unit) {
     if (onBack != null) BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding().imePadding()
+    Column(Modifier.fillMaxSize().background(Brand.Paper).safeDrawingPadding().imePadding()
         .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (onBack != null) TextButton(onClick = onBack) { Text("← " + Strings.t(lang, "back")) }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
+        if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.headlineMedium, color = Brand.Ink)
         content()
     }
 }
@@ -192,7 +236,8 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
 
     PhoneSensesTheme {
         when (screen) {
-            "lang" -> Page("Phone Senses", null, lang) {
+            "lang" -> Page("", null, lang) {
+                Brand.Header()
                 Body("Choose your language / अपनी भाषा चुनें")
                 BigButton("English", { lang = "en"; store.lang = "en"; screen = first() })
                 BigButton("हिंदी", { lang = "hi"; store.lang = "hi"; screen = first() })
@@ -253,7 +298,8 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
                 }
             }
 
-            "home" -> Page("Phone Senses", null, lang) {
+            "home" -> Page("", null, lang) {
+                Brand.Header()
                 BigButton(t("home_check"), { screen = "check" })
                 BigButton(t("home_verify"), { screen = "verify" })
                 BigButton(t("home_family"), { screen = "family" }, primary = false)
@@ -415,7 +461,7 @@ private fun FamilyScreen(lang: String, store: Store, api: Api, go: (suspend () -
 
     Page(t("home_family"), onBack, lang) {
         members.forEach { m ->
-            Column(Modifier.fillMaxWidth().background(Color(0xFFF1F3F4), RoundedCornerShape(12.dp)).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp)) {
                 Text(m.getString("name"), style = MaterialTheme.typography.titleLarge)
                 Body(t("status_" + m.getString("status")))
             }
@@ -459,7 +505,7 @@ private fun SettingsScreen(lang: String, store: Store, api: Api, go: (suspend ()
     @Composable
     fun Toggle(label: String, on: Boolean, enable: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Body(label, Modifier.weight(1f))
-        if (on) Text(t("is_on"), color = Color(0xFF1B5E20), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (on) Text("✓ " + t("is_on"), color = Brand.Electric, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         else Button(enable) { Text(t("turn_on"), fontSize = 18.sp) }
     }
 

@@ -98,12 +98,12 @@ object Notify {
         if (!Watch.canNotify(context)) return
         channels(context)
         val n = NotificationCompat.Builder(context, WARNINGS)
-            .setSmallIcon(R.drawable.ic_shield).setContentTitle(title).setContentText(text)
+            .setSmallIcon(R.drawable.ic_mark).setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openApp(context, screen)).setAutoCancel(true)
             .apply {
-                if (watchAction != null) addAction(R.drawable.ic_shield, watchAction, PendingIntent.getForegroundService(
+                if (watchAction != null) addAction(R.drawable.ic_mark, watchAction, PendingIntent.getForegroundService(
                     context, 7, Intent(context, WatchService::class.java), PendingIntent.FLAG_IMMUTABLE))
             }.build()
         context.getSystemService(NotificationManager::class.java).notify(id, n)
@@ -123,7 +123,7 @@ class WatchService : Service() {
         Notify.channels(this)
         val lang = store.lang.ifEmpty { "en" }
         val note: Notification = NotificationCompat.Builder(this, Notify.WATCHING)
-            .setSmallIcon(R.drawable.ic_shield).setContentTitle("Phone Senses")
+            .setSmallIcon(R.drawable.ic_mark).setContentTitle("Phone Senses")
             .setContentText(Strings.t(lang, "watching", "n" to store.watchMinutes))
             .setContentIntent(Notify.openApp(this, "pause")).setOngoing(true).build()
         ServiceCompat.startForeground(this, 1, note,
