@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import time
 
 import pytest
 
@@ -383,3 +384,104 @@ def test_slash_bills_and_deliveries(plugin):
     assert deliveries_text.startswith("Deliveries (3 on the way):")
     assert "Amazon: out for delivery (Demo Phone Case, ETA today by 8 PM)" in deliveries_text
     assert "bills" in ps.commands.USAGE and "deliveries" in ps.commands.USAGE
+
+
+# ---------------------------------------------------------------------------
+# 0.2.0: security fixes, privacy mode, verify, mark, recover, shield
+
+
+def test_search_cannot_recover_a_hidden_otp(plugin):
+    """query and watch rules match masked text, so the model cannot probe a code digit by digit."""
+    ps, _ = plugin
+    assert run(ps, "phone_sms_list", {"query": "4829"})["count"] == 0
+    assert run(ps, "phone_sms_list", {"query": "482913"})["count"] == 0
+    assert run(ps, "phone_sms_list", {"query": "DemoBank NetBanking"})["count"] == 1   # words still match
+    ps.storage.set_cursor("watch_sms", "0")
+    run(ps, "phone_watch_add", {"kind": "sms", "contains": "4829"})
+    assert run(ps, "phone_watch_check")["match_count"] == 0
+
+
+def test_phone_time_zone_is_used(plugin, monkeypatch):
+    """Hermes on a UTC server, phone in India: phone timestamps must land at the right moment."""
+    ps, _ = plugin
+    monkeypatch.setattr(ps.client, "_tz_offset", 19800)       # the helper said IST (+05:30)
+    ts = ps.tools._parse_time("2026-11-30 14:00:00")
+    assert ts == int(dt.datetime(2026, 11, 30, 8, 30, tzinfo=dt.timezone.utc).timestamp())
+    assert ps.tools._fmt_time(ts) == "2026-11-30 14:00"        # and shown back in the phone's own time
+    a, _, label = ps.tools.period_range("today", now=dt.datetime(2026, 11, 30, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=5, minutes=30))))
+    assert a == ts - 14 * 3600 and label.startswith("2026-11-30")
+
+
+def test_privacy_mode_keeps_message_text_from_the_model(plugin):
+    ps, _ = plugin
+    ps.settings["share_message_text"] = False
+    sms = run(ps, "phone_sms_list", {"limit": 50})
+    assert sms["messages"] and all(m["body"] == ps.tools.HIDDEN for m in sms["messages"])
+    assert any(m["scam_risk"] == "high" for m in sms["messages"])            # protection still works
+    notes = run(ps, "phone_notifications")
+    assert all(n["text"] == ps.tools.HIDDEN for n in notes["notifications"])
+    assert "DemoBank" not in json.dumps(run(ps, "phone_brief"))
+    assert run(ps, "phone_money_summary", {"period": "month"})["ok"]           # derived facts still flow
+
+
+def test_verify_through_the_saved_number(plugin, monkeypatch):
+    ps, app = plugin
+    start = run(ps, "phone_verify", {"who": "Mom"})
+    assert start["ok"] and start["status"] == "waiting" and start["sent_to"] == "Mom"
+    sent = app.runner.sent_sms[-1]
+    code = ps.storage.verification()["code"]
+    assert sent["to"] == "+919000000104" and f"YES {code}" in sent["text"]
+    caller = run(ps, "phone_verify", {"who": "+917000000999"})     # the unknown caller's own number
+    assert caller["ok"] is False and caller["sent"] is False and len(app.runner.sent_sms) == 1
+    assert run(ps, "phone_verify", {"action": "check"})["status"] == "waiting"
+    reply = {"number": "+919000000104", "from": "Mom", "ts": int(time.time()), "_full_body": f"yes {code.lower()}"}
+    monkeypatch.setattr(ps.tools, "fetch_sms", lambda *a, **k: [reply])
+    assert run(ps, "phone_verify", {"action": "check"})["status"] == "verified"
+    monkeypatch.setattr(ps.tools, "fetch_sms", lambda *a, **k: [{**reply, "_full_body": "NO that is not me"}])
+    denied = run(ps, "phone_verify", {"action": "check"})
+    assert denied["status"] == "denied" and "scammer" in denied["message"]
+
+
+def test_shield_score(plugin):
+    ps, _ = plugin
+    first = run(ps, "phone_shield_score")
+    assert first["ok"] and 0 < first["score"] < 100 and first["next_step"]
+    ps.settings.update(guardian_number="+919000000104", guardian_name="Mom")
+    run(ps, "phone_watch_add", {"kind": "scam_guard"})
+    assert run(ps, "phone_shield_score")["score"] > first["score"]
+    assert "shield" in ps.commands.handle("shield").lower()
+
+
+
+def test_otp_reveal_only_for_the_named_sender(plugin):
+    ps, _ = plugin
+    ps.settings["allow_otp_reveal"] = True
+    assert run(ps, "phone_otp_reveal", {"max_age_minutes": 60, "from_sender": "NoSuchBank"})["error"] == "not_found"
+
+
+def test_check_a_number(plugin):
+    ps, _ = plugin
+    assert run(ps, "phone_scam_check", {"number": "+91 90000 00104"})["verdict"] == "known_contact"
+    unknown = run(ps, "phone_scam_check", {"number": "+447700900123"})
+    assert unknown["verdict"] == "unknown" and unknown["international"] is True
+    ps.storage.add_events([{"kind": "unknown_call", "ts": int(time.time()) - 60,
+                            "detail": {"number": "+917000000999", "seconds": 400}}])
+    assert run(ps, "phone_scam_check", {"number": "7000000999"})["verdict"] == "suspicious"
+
+
+def test_rules_tool_and_receipts_with_bank_confirmation(plugin):
+    ps, _ = plugin
+    ps.settings["rules"] = ["ask me before anything over 200", "please be nice"]
+    rules = run(ps, "phone_rules", {"test_tool": "shop_checkout", "test_args": {"amount": 500}})
+    assert rules["not_understood"] == ["please be nice"] and rules["test"]["result"] == "ask"
+    assert run(ps, "phone_rules", {"test_tool": "read_file"})["test"]["result"] == "allowed"
+    run(ps, "phone_money_sync", {"days": 3})
+    paid = ps.storage.transactions(int(time.time()) - 3 * 86400, int(time.time()) + 1, "debit")[0]
+    ps.storage.add_receipt({"tool": "shop_checkout", "decision": "done", "what": "Run shop_checkout",
+                            "amount": paid["amount_paise"] / 100})
+    with ps.storage.connect() as conn:   # the receipt is from just before the bank SMS
+        conn.execute("UPDATE receipts SET ts = ?", (paid["ts"] - 60,))
+    data = run(ps, "phone_receipts", {"days": 7})
+    assert data["receipts"][0]["bank_confirmed"] is True
+    assert data["chain_intact"] is False   # we edited a row above: the chain shows it
+    assert "agents" in run(ps, "phone_brief")

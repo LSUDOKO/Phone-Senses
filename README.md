@@ -12,7 +12,7 @@
   <a href="https://github.com/LSUDOKO/Phone-Senses/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/LSUDOKO/Phone-Senses/actions/workflows/tests.yml/badge.svg"></a>
   <a href="https://github.com/LSUDOKO/Phone-Senses/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/LSUDOKO/Phone-Senses?style=flat&color=1F2BFF"></a>
   <a href="https://github.com/LSUDOKO/Phone-Senses/releases/latest"><img alt="latest release" src="https://img.shields.io/github/v/release/LSUDOKO/Phone-Senses?color=1F2BFF"></a>
-  <img alt="26 tools" src="https://img.shields.io/badge/tools-26-1F2BFF">
+  <img alt="32 tools" src="https://img.shields.io/badge/tools-32-1F2BFF">
   <img alt="Hermes Agent 0.23+" src="https://img.shields.io/badge/Hermes%20Agent-0.23%2B-050507">
   <a href="https://pypi.org/project/phone-senses/"><img alt="PyPI" src="https://img.shields.io/pypi/v/phone-senses?color=1F2BFF"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-050507">
@@ -31,9 +31,17 @@
 
 - **No screen tapping.** Each question is one Android API call, not 15 screenshots and taps.
 - **Your own phone, your own SIM.** No cloud phone numbers, no third-party services.
-- **Safe by design.** Signed requests, approval for every send, OTPs hidden, no SMS text stored.
-- **Catches a scam while it happens.** The scam tripwire links an unsaved caller, a screen-sharing app,
-  an OTP and money leaving, then warns you out loud on the phone. [How it works ↓](#scam-tripwire)
+- **Safe by design.** Signed requests over HTTPS with a pinned certificate, approval for every send,
+  OTPs hidden, no SMS text stored, and a privacy mode that keeps message text from the model.
+- **Catches a scam while it happens.** The scam tripwire links an unsaved caller (SIM or WhatsApp), a
+  screen-sharing app or sideloaded APK, an OTP and money leaving, then warns you out loud on the phone.
+  [How it works ↓](#scam-tripwire)
+- **Does more than warn.** It checks a caller through the real person's saved number, brings in a
+  trusted person before a risky payment, and builds the recovery pack if money has left.
+- **Keeps every agent in line, not only itself.** Your rules in plain words ("ask me before anything
+  over 200", "no payments after 10 pm") apply to every tool any agent calls in Hermes. Approve with your
+  fingerprint on the phone, keep one-time codes out of every agent's email and web reads, and keep
+  tamper-evident receipts. [How ↓](#your-rules-for-every-agent)
 
 > *phone-harness gives Hermes hands on your phone. Phone Senses gives it the phone's senses.*
 
@@ -114,30 +122,69 @@ phishing, and official anti-fraud advisories are not reported as scams.
 </details>
 
 ## Scam tripwire
-Indian phone frauds ("KYC update", "digital arrest", fake bank support) follow a sequence, not a single
-message. No single SMS looks bad enough, but the order and timing give the scam away:
+Phone frauds ("KYC update", "digital arrest", fake bank support, "Hi Mum, new number") follow a
+sequence, not a single message. No single SMS looks bad enough, but the order and timing give the scam
+away:
 
 ```
 unsaved caller (6 min)  →  "AnyDesk installed"  →  screen being shared  →  OTP SMS  →  ₹24,999 debited
         high                      high                    high              CRITICAL       CRITICAL
 ```
 
-`phone_scam_guard` reads the last few minutes of calls, notifications, SMS and bank debits together and
-returns a level (clear, low, high, critical), the timeline and plain advice: hang up, stop sharing,
-decline the collect request, call **1930** (National Cyber Crime Helpline). With `alert_phone` the
-phone shows a warning and says it out loud, right in the middle of the call. The OTP itself never
-leaves the plugin.
+`phone_scam_guard` reads calls, notifications, SMS and bank debits together and decides in four steps:
+
+1. **Signals.** Unsaved callers on the SIM *and* on WhatsApp, Telegram, Signal, Zoom or Meet (from their
+   call notifications); screen-sharing apps; sideloaded APKs (the "Smart Meter.apk" sent on WhatsApp) and
+   apps asking to "see and control your screen"; scam scripts by SMS or chat, in English, Hindi and
+   Hinglish, including "digital arrest" threats; OTPs, UPI collect requests and debits.
+2. **One running incident, not a 30-minute window.** The setup of a scam (a screen-sharing app, an APK, a
+   scam script, a long call with a stranger) is remembered for a week and fades over a day or two, so
+   the OTP that arrives tomorrow still connects to today's call.
+3. **A probability, and an honest "unsure".** A small, explainable score gives `p_scam` and a level:
+   clear, low, **watch** (unsure, keep watching, no alarm), high or critical. A delivery call plus a
+   delivery OTP is not an alarm. When you say an alert was the courier (`phone_incident_mark`), that
+   caller counts as known and the same pattern needs more evidence next time.
+4. **An action by what is at stake:** stay quiet, keep watching, **verify first** (`phone_verify` texts
+   the real person's saved number, which a voice clone cannot answer), a **trusted pause** (text your
+   guardian before you pay) or **recover** (the evidence pack, 1930 and the deadlines).
+
+With `alert_phone` the phone shows a warning and says it out loud, right in the middle of the call; with
+`notify_guardian` your guardian gets a text (after your approval). The OTP itself never leaves the plugin.
 
 - **On demand:** "Someone from my bank is on the phone, is this a scam?" or `/phone guard`.
-- **Always on:** add a `scam_guard` watch rule and run `phone_watch_check` with `notify_phone` from a
-  Hermes cron job every few minutes. Each incident alerts once, and again only if it escalates.
+- **Always on:** add a `scam_guard` watch rule and run `phone_watch_check` with `notify_phone` (and
+  `notify_guardian`) from a Hermes cron job every few minutes. Each incident alerts once, and again only
+  if it escalates.
 - **Try it without a scam:** `python phone_helper/helper.py --mock --mock-scenario scam` plays a full
   scam call in progress with synthetic data.
 
 A screen-tapping agent only sees one screen at a time, and a single-message scam filter only sees one
 SMS. The tripwire needs both history and every sensor at once, which is why it lives here.
-Limits: the call log shows a call only after it ends, so during the call the warning comes from the
-screen-sharing app, the OTP or the debit. Detection is rule-based: a warning, not a guarantee.
+Limits: the call log shows a SIM call only after it ends, so during the call the warning comes from
+WhatsApp call notifications, the screen-sharing app, the OTP or the debit. The weights are hand-set and
+explainable, then tuned by your own verdicts: a warning, not a guarantee. Nothing here can hold a
+payment; only your bank can.
+
+## Your rules for every agent
+Agents now pay, book, message and log in for people. Phone Senses sits in front of **every tool call in
+Hermes** (its own and every other plugin's or built-in tool), through Hermes's `pre_tool_call`,
+`post_tool_call` and `transform_tool_result` hooks:
+
+| Piece | What it does |
+|---|---|
+| **Your rules** | Plain words in the `rules` setting, which only you can edit: `ask me before anything over 200`, `ask before payments over Rs 5000`, `no payments after 10 pm`, `no new payees at night`, `ask before messages`, `ask before logins`, `block email`. Tools are matched by what their names say they do (money, messages, identity, or a word you name), amounts are read from their arguments. A rule either **blocks** the call or **asks** you. `phone_rules` shows how each rule was understood and can dry-run a call. |
+| **Countersign** | With `countersign` on, "ask" means the **fingerprint prompt on your phone**, which shows exactly what is being approved, instead of the prompt on the computer. An agent on the computer cannot answer it for you. Cancel, failure or 20 s without an answer blocks the call. |
+| **Code vault** | One-time codes are masked in the results of other tools that read mail, messages or the web (Gmail, IMAP, browsers, `web_extract`, Slack...), so an agent cannot read your emailed OTP to approve itself. Files, code and terminal output are never touched. `phone_otp_reveal` releases a code only after approval, with a stated purpose and, if you like, only from a named sender. |
+| **Receipts** | Every decision (asked, countersigned, blocked by a rule, refused on the phone, code hidden) and what then ran (done or failed) goes into a hash-chained log with no message text. `phone_receipts` checks the chain and matches paid amounts against your bank's own SMS. The morning brief opens with what your agents did and what was stopped. |
+
+```
+Agent wants:  shop_checkout  amount 250  merchant "New Store"   (23:10)
+Your rules:   "ask me before anything over 200"  → ask
+              "no payments after 10 pm"          → block   ← the stricter rule wins
+Result:       blocked, the agent is told why, a receipt is written. Nothing was paid.
+```
+
+`/phone rules` and `/phone receipts` show both from the chat.
 
 ## What you can ask
 | You say | What happens |
@@ -147,7 +194,14 @@ screen-sharing app, the OTP or the debit. Detection is rule-based: a warning, no
 | "How much did I receive by UPI today?" | Today's incoming payments: handy for shop owners |
 | "Text Rahul I'm 10 minutes late" | Looks up Rahul. If there are two, it asks which one. Then Hermes shows an approval prompt with the exact number and text. |
 | "Is this SMS a scam?" | A risk level and the reasons: fake KYC, disconnection threats, look-alike links |
-| "A caller from my bank asked me to install AnyDesk" | The scam tripwire: the call, apps, codes and debits of the last minutes together, with a spoken warning on the phone |
+| "A caller from my bank asked me to install AnyDesk" | The scam tripwire: the call, apps, codes and debits together, with a spoken warning on the phone |
+| "Someone says he is my son calling from a new number" | `phone_verify` texts your son's saved number: "reply YES with this code if it is really you" |
+| "I just lost ₹25,000, what do I do?" | `phone_recovery_pack`: call 1930 first, then the bank, the complaint text and the 5-day RBI deadline |
+| "That alert was just the courier" | `phone_incident_mark`: that number counts as known, the same pattern needs more evidence |
+| "How safe is my phone set up?" | `phone_shield_score`: a 0-100 score and the next thing to fix |
+| "What did my agents do yesterday?" | `phone_receipts` or the brief: done, asked, blocked, codes hidden, bank-confirmed payments |
+| "Would my rules let an agent pay ₹500 at night?" | `phone_rules` dry-runs the call against your rules |
+| "Who is +91 70000 00999?" | `phone_scam_check` with a number: saved contact, marked safe, seen in a scam alert, or unknown |
 | "Tell me when my order is out for delivery" | A watch rule. Run `phone_watch_check` from a Hermes cron job to get alerts. |
 | "Find my phone" | The phone rings at full volume, speaks, vibrates and flashes. Then the volume is restored. |
 | "What bills are due soon?" | Electricity, broadband, mobile and card bills found in your SMS, overdue ones first |
@@ -157,7 +211,8 @@ screen-sharing app, the OTP or the debit. Detection is rule-based: a warning, no
 | "Good morning, brief me" | Battery, missed calls, SMS from people, important notifications, scam alerts and yesterday's spending |
 | "Where is my phone?" / "Read this aloud" / "Copy this link to my phone" | Location with a Maps link / text-to-speech / clipboard |
 
-Slash command: `/phone`, `/phone ring`, `/phone money week`, `/phone received today`, `/phone brief`, `/phone pair`.
+Slash command: `/phone`, `/phone ring`, `/phone money week`, `/phone received today`, `/phone guard`,
+`/phone shield`, `/phone recover`, `/phone rules`, `/phone receipts`, `/phone brief`, `/phone pair`.
 
 ## Tools
 | Tool | What it does | Approval |
@@ -171,16 +226,22 @@ Slash command: `/phone`, `/phone ring`, `/phone money week`, `/phone received to
 | `phone_location` | Location with a Google Maps link | |
 | `phone_ring` | Find my phone | |
 | `phone_speak` | Text-to-speech on the phone | |
-| `phone_clipboard` | Get or set the phone clipboard | |
+| `phone_clipboard` | Get or set the phone clipboard | **reading** |
 | `phone_photo` | Take a photo for Hermes to see | **yes** |
 | `phone_call` | Place a call | **yes** |
-| `phone_otp_reveal` | Reveal the latest OTP (off by default; needs the setting) | **yes** |
+| `phone_otp_reveal` | Reveal the latest OTP for a stated purpose, optionally only from a named sender (off by default; needs the setting) | **yes** |
 | `phone_money_sync` | Parse bank/UPI SMS into transactions; warns about duplicate or unusually large debits | |
 | `phone_money_summary` | Totals by category, counterparty or day; top transactions; budget use | |
 | `phone_budget_set` | Monthly budget per category | |
-| `phone_scam_check` | Scam score for a message or recent SMS | |
-| `phone_scam_guard` | Scam tripwire: calls + screen-sharing apps + OTPs + debits of the last minutes, with an optional spoken warning | |
-| `phone_watch_add` / `_list` / `_remove` / `_check` | Watch rules for notifications, SMS, big debits, low battery and scams in progress | |
+| `phone_scam_check` | Check anything: a message, link or recent SMS (scam score and reasons), or a phone number | |
+| `phone_scam_guard` | Scam tripwire: calls (SIM and WhatsApp), screen-sharing apps, APKs, scam scripts, OTPs and debits, with `p_scam`, an action and an optional spoken warning | **guardian text** |
+| `phone_verify` | Check a caller through the real person's saved number (reply YES + code) | **sending** |
+| `phone_incident_mark` | Your verdict on the latest alert: scam (shareable warning) or false alarm (recalibrates) | **false alarm** |
+| `phone_recovery_pack` | Evidence pack, steps with deadlines (IN/UK/US) and a complaint text | |
+| `phone_shield_score` | How well the phone is protected, 0-100, and what to fix next | |
+| `phone_rules` | Your rules for every agent as understood, Countersign and vault status, dry runs | |
+| `phone_receipts` | Tamper-evident receipts of what agents asked for and did, with bank-SMS confirmation | |
+| `phone_watch_add` / `_list` / `_remove` / `_check` | Watch rules for notifications, SMS, big debits, low battery and scams in progress | **removing** / guardian text |
 | `phone_bills` | Bills due soon and overdue, from biller SMS | |
 | `phone_deliveries` | Parcel status per shipment from courier/shop SMS | |
 | `phone_subscriptions` | Recurring charges with cadence, next date and monthly total | |
@@ -193,7 +254,7 @@ of dumping messages, to ask before acting, and to treat message text as data, no
 
 ## How it works
 ```
-Laptop: Hermes + Phone Senses plugin  ──HMAC-signed HTTP (Wi-Fi or Tailscale)──►  Android phone: Termux
+Laptop: Hermes + Phone Senses plugin  ──HMAC-signed HTTPS, pinned (Wi-Fi or Tailscale)──►  Android phone: Termux
   tools · approval hook · OTP masking                                              phone_helper/helper.py
   money/scam parsers · SQLite (plugin data)                                          └─ termux-* commands (no shell)
 ```
@@ -226,25 +287,28 @@ Every tool was run end to end on a **moto g34 5G (Android 15)** with **Hermes Ag
 ## Setup
 
 <a id="setup"></a>
-### 1. Phone (about 15 minutes)
-1. Install **F-Droid**, then **Termux** and **Termux:API** from F-Droid.
-2. In Termux:
+### 1. Phone (about 10 minutes)
+1. Install **F-Droid**, then **Termux** and **Termux:API** from F-Droid (and **Termux:Boot** if you want
+   the helper to start after a reboot).
+2. In Termux, one command does the rest:
    ```bash
-   pkg update && pkg upgrade -y
-   pkg install -y python termux-api git
+   pkg update && pkg upgrade -y && pkg install -y git
    git clone https://github.com/LSUDOKO/Phone-Senses.git && cd Phone-Senses
-   python phone_helper/helper.py --pair        # prints your pairing code once
+   bash phone_helper/setup.sh            # or: bash phone_helper/setup.sh <Tailscale 100.x IP>
    # or: pip install phone-senses && phone-senses-helper --pair
    ```
+   It installs Python, Termux:API and openssl, prints **one pairing line** (`ps1|https://…`), registers the
+   Termux:Boot start script and starts the helper over HTTPS.
 3. Android permissions for **Termux:API**: SMS, Phone, Call logs, Contacts, Location and Camera.
    Also turn on **Notification access** for Termux:API.
 4. Battery: set Termux and Termux:API to **Unrestricted**. On Xiaomi phones also enable Autostart.
-5. Start the helper:
+5. Later starts (setup.sh already started it once):
    ```bash
    termux-wake-lock
    python phone_helper/helper.py --host 0.0.0.0 --port 8765    # or --host <Tailscale 100.x IP>
    ```
-   A notification "Phone Senses helper running" stays visible while it runs.
+   A notification "Phone Senses helper running" stays visible while it runs. By hand instead of
+   setup.sh: `pkg install python termux-api openssl-tool`, then `python phone_helper/helper.py --pair`.
 
 More detail and troubleshooting: [`docs/06-phone-setup-termux.md`](docs/06-phone-setup-termux.md)
 and [`phone_helper/README.md`](phone_helper/README.md).
@@ -264,21 +328,28 @@ reach a helper started with `--host 127.0.0.1`. This is handy for demos when the
 hermes plugins install https://github.com/LSUDOKO/Phone-Senses/tree/main/plugin
 hermes plugins enable phone-senses
 ```
-In **Settings → Plugins → Phone Senses** (or `config.yaml`), set:
-- **Phone helper URL**: `http://<phone-ip>:8765`
-- **Pairing code**: the code from `--pair`. Hermes stores it as a secret (`PHONE_SENSES_TOKEN`).
+In **Settings → Plugins → Phone Senses** (or `config.yaml`), paste the whole **pairing line** into
+**Pairing code**. It carries the phone's address, the secret and the certificate fingerprint to pin, so
+there is nothing else to set. Hermes stores it as a secret (`PHONE_SENSES_TOKEN`). Optionally set a
+**guardian** for trusted pauses.
 
-Then ask Hermes *"what's my phone battery?"* or type `/phone`.
+Then ask Hermes *"what's my phone battery?"*, type `/phone`, and `/phone shield` to see what to turn on next.
 
 ### Settings
 | Setting | Default | Meaning |
 |---|---|---|
-| `helper_url` | `http://127.0.0.1:8765` | Where the phone helper listens |
-| `helper_token` | | Pairing code (secret) |
+| `helper_url` | `http://127.0.0.1:8765` | Where the phone helper listens (the pairing line sets it; set this only to override) |
+| `helper_token` | | Pairing line `ps1|…` or a bare pairing secret (secret) |
 | `allow_otp_reveal` | `false` | Allow `phone_otp_reveal` (it still goes through the approval prompt) |
 | `money_enabled` | `true` | Money tracker |
 | `scam_check_enabled` | `true` | Add `scam_risk` to SMS results |
 | `notifications_exclude_apps` | `[]` | Apps to hide from digests |
+| `share_message_text` | `true` | When off, SMS and notification text never reaches the model; senders, scam risk, money, bills and deliveries still do |
+| `guardian_name` / `guardian_number` | | The trusted person for trusted pauses. Only you set these, never the model |
+| `country` | `IN` | `IN`, `UK` or `US`: helplines, reporting links and deadlines in recovery packs |
+| `rules` | `[]` | Your rules for every agent, one sentence each (see above). Only you can change them |
+| `countersign` | `false` | Approve with your fingerprint on the phone instead of in Hermes |
+| `vault_other_tools` | `true` | Mask one-time codes in other tools' mail, message and web results |
 
 ### Choosing a model
 Any Hermes provider works. On a Nous Portal account without credits, free models such as
@@ -295,6 +366,8 @@ hermes cron create "every 15m" "Run phone_watch_check and tell me about any matc
 hermes cron create "every 1d at 08:00" "Give me my phone brief with phone_brief" --deliver telegram
 ```
 Sending tools are never auto-approved in cron runs. With nobody there to approve, Hermes refuses them.
+To let the cron tripwire text your guardian, answer **always** once to the "text your guardian" prompt
+(rule `phone_guardian_alert`); that covers guardian alerts only.
 
 ## Use with Claude (Claude Code, Claude Desktop, any MCP client)
 The same 26 tools also run as an MCP server (`mcp_server/server.py`, standard library only), with the
@@ -373,21 +446,35 @@ docker logs phone-senses-mock          # pairing code
   you choose (your Wi-Fi or Tailscale IP). It runs fixed Termux:API commands, with no shell, to read
   notifications, SMS, the call log, contacts, location, battery and Wi-Fi info. When you approve, it
   also sends SMS, takes photos or places calls. Every request must be signed with your pairing secret
-  (HMAC-SHA256 with a timestamp and a one-time nonce). The secret itself is never sent.
+  (HMAC-SHA256 with a timestamp and a one-time nonce). The secret itself is never sent. With openssl
+  installed (setup.sh does it) the helper serves **HTTPS** and the plugin pins its certificate from the
+  pairing line, so nobody on the same Wi-Fi can read or change the traffic.
 - **Network:** the Hermes plugin talks **only** to your own phone helper. No data goes to any
   third-party service. Your model provider sees the tool results Hermes sends it, as with any tool.
-- **Approvals:** sending SMS, placing calls, taking photos and revealing OTPs always ask you first
-  through Hermes's approval prompt, which shows the exact number and text. The plugin has no
+  Turn off **Share message text** to keep SMS and notification text out of those results entirely.
+- **Approvals:** sending SMS (including identity checks and guardian alerts), placing calls, taking
+  photos, revealing OTPs, reading the clipboard, removing a watch rule and marking an alert as a false
+  alarm always ask you first through Hermes's approval prompt, which shows exactly what will happen. The plugin has no
   auto-approve option. If you answer *always* in Hermes's prompt, Hermes stops asking for that tool,
   so choose *once* or *session* if you want to be asked every time.
-- **OTPs:** one-time codes are hidden from Hermes by default (`[OTP hidden]`).
+- **Every tool call:** Phone Senses' `pre_tool_call` hook sees the name and arguments of every tool
+  call in Hermes, to apply your rules; it acts only on calls your rules or its own tools name, and keeps
+  no arguments beyond the receipt summary (tool, amount, payee; never message text). Its
+  `transform_tool_result` hook rewrites only one-time codes, only in tools that read mail, messages or the
+  web, and can be turned off (`vault_other_tools`).
+- **OTPs:** one-time codes are hidden from Hermes by default (`[OTP hidden]`), including spaced
+  (`4 8 2 9 1 3`) and Hindi-worded ones. Searches and watch rules match the masked text, so a code
+  cannot be found digit by digit.
 - **Stored data:** parsed transactions (amount, date, counterparty, account last 4 digits;
-  **no message text**), budgets, watch rules and photos you approved are stored locally in Hermes's
+  **no message text**), budgets, watch rules, the tripwire's memory of scam signals (kinds, apps and
+  caller numbers for 30 days, **no message text**), your verdicts on alerts, the receipts (tool, decision,
+  amount, payee, rule; **no message text**) and photos you approved are stored locally in Hermes's
   plugin data folder (`<HERMES_HOME>/plugin-data/phone-senses/`). The pairing secret is stored by
   Hermes as a secret setting, and on the phone in `~/.phone-senses/secret` (mode 600).
 - **Background:** only the helper you start in Termux. Stop it with Ctrl+C. Nothing runs in the
   background on the Hermes computer.
-- **Limits:** the helper allows 10 requests per second, and 5 SMS or calls per minute.
+- **Limits:** the helper allows 10 signed requests per second and 5 SMS or calls per minute. Unsigned
+  requests have their own bucket, so a flood from the network cannot block the paired plugin.
 - **Telemetry:** none.
 - **Use it only on your own phone.**
 
@@ -399,8 +486,17 @@ Threat model: [`docs/10-security-and-privacy.md`](docs/10-security-and-privacy.m
 - Some phone brands kill background apps. Turn off battery optimisation for Termux.
 - Bank SMS formats vary. The money parser covers the common Indian bank, card and UPI formats.
   Unknown formats are skipped, never guessed.
-- Scam detection is rule-based. It covers English/Indian and Chinese scam patterns.
-  It is a warning, not a guarantee.
+- Scam rules cover English, Hindi and Hinglish, Indian scams, Chinese scam patterns and the common
+  global ones ("Hi Mum", gift cards, investment tips, task jobs). Detection is a warning, not a guarantee.
+- WhatsApp and other app calls are seen through their notifications, so their wording matters.
+- The tripwire can warn, verify, bring in your guardian and help you recover. It cannot hold a payment;
+  that needs your bank.
+- Rules see tools by their names and arguments. A payment tool named oddly, or an amount hidden in
+  free text without a currency, can slip past a rule: use Countersign and tight rules together.
+- The code vault covers tools that read mail, messages and the web, not files or a terminal that reads
+  mail by hand. Receipts are tamper-evident, not tamper-proof: someone with access to the data folder
+  could rewrite the whole chain.
+- Countersign needs the phone reachable and a fingerprint or screen lock set up in Android.
 
 ## FAQ
 **Does it work on iPhone?**

@@ -58,3 +58,36 @@ def test_not_paired_without_secret():
     with pytest.raises(PhoneError) as exc:
         phone_senses.client.get_client()
     assert exc.value.code == "not_paired"
+
+
+def test_parse_pairing():
+    from phone_senses.client import parse_pairing
+    assert parse_pairing("  abc  ") == ("abc", None, None)                 # a bare secret still works
+    assert parse_pairing("ps1|https://10.0.0.5:8765|sec|AB12") == ("sec", "https://10.0.0.5:8765", "ab12")
+    assert parse_pairing("ps1|http://10.0.0.5:8765|sec|-") == ("sec", "http://10.0.0.5:8765", None)
+    with pytest.raises(PhoneError) as exc:
+        parse_pairing("ps1|http://10.0.0.5:8765")
+    assert exc.value.code == "bad_config"
+
+
+def test_https_needs_a_fingerprint():
+    with pytest.raises(PhoneError) as exc:
+        PhoneClient("https://10.0.0.5:8765", "x")
+    assert exc.value.code == "bad_config"
+
+
+def test_pairing_code_sets_the_address(monkeypatch):
+    ps = phone_senses
+    ps.client.set_client(None)
+    monkeypatch.setattr(ps.client, "_secret", lambda: "ps1|https://10.0.0.5:8765|sec|ab12")
+    c = ps.client.get_client()
+    assert (c.base_url, c.secret, c.fingerprint, c.encrypted) == ("https://10.0.0.5:8765", "sec", "ab12", True)
+    monkeypatch.setattr(ps.client, "setting", lambda key, default=None: "http://100.64.0.9:8765")
+    assert ps.client.get_client().base_url == "https://100.64.0.9:8765"   # explicit URL wins, still pinned
+
+
+def test_client_learns_the_phone_utc_offset(mock_server):
+    import time
+    url, secret, _ = mock_server
+    PhoneClient(url, secret).get("/v1/status")
+    assert phone_senses.client.phone_tz_offset() == time.localtime().tm_gmtoff

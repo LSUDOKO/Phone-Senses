@@ -1,7 +1,8 @@
 """Detect and mask one-time codes (OTPs) in text.
 
-A 4 to 8 digit number is treated as an OTP when an OTP-style keyword (OTP, code, verification,
-passcode, PIN ...) appears near it. Amounts (Rs 1250), dates (08/11/26), times, account fragments
+A 4 to 8 digit number (also written "482 913", "482-913" or "4 8 2 9 1 3") is treated as an OTP
+when an OTP-style keyword (OTP, code, verification, passcode, PIN, log in, or the Hindi ओटीपी,
+कोड, पासवर्ड ...) appears near it. Amounts (Rs 1250), dates (08/11/26), times, account fragments
 (XX1111) and long numbers (order or phone numbers) are left alone. When in doubt we mask: hiding
 a harmless number is better than showing a real code.
 """
@@ -14,11 +15,13 @@ MASK = "[OTP hidden]"
 
 KEYWORDS = re.compile(
     r"\b(otp|one[\s-]?time|passcode|pass\s?code|verification|verify|code|pin|2fa|"
-    r"security\s+key|login\s+key|auth(?:entication)?)\b",
+    r"security\s+key|login\s+key|auth(?:entication)?|log\s?-?in|sign\s?-?in)\b"
+    # Devanagari words end in vowel signs that are not \w, so \b cannot frame them.
+    r"|ओटीपी|कोड|पासवर्ड|सत्यापन|पिन",
     re.IGNORECASE,
 )
-# A standalone run of 4-8 digits (not glued to letters or other digits).
-CANDIDATE = re.compile(r"(?<![\w])(\d{4,8})(?![\w])")
+# A standalone code (not glued to letters or other digits): 4-8 digits, "482 913"/"482-913", or "4 8 2 9 1 3".
+CANDIDATE = re.compile(r"(?<![\w])(\d{4,8}|\d{3}[ -]\d{3}|\d(?: \d){3,7})(?![\w])")
 CURRENCY_BEFORE = re.compile(r"(rs\.?|inr|₹|\$|usd|amount|amt)\s*$", re.IGNORECASE)
 WINDOW = 60
 
@@ -43,7 +46,8 @@ def find_otps(text: str) -> list[str]:
     """Return the OTP-like codes found in ``text`` (in order)."""
     if not text:
         return []
-    return [m.group(1) for m in CANDIDATE.finditer(text) if _is_otp_at(text, m.start(1), m.end(1))]
+    return [re.sub(r"\D", "", m.group(1)) for m in CANDIDATE.finditer(text)
+            if _is_otp_at(text, m.start(1), m.end(1))]
 
 
 def mask_text(text: str) -> str:
@@ -74,4 +78,7 @@ def mask_obj(obj: Any) -> Any:
 if __name__ == "__main__":
     assert mask_text("Your OTP is 482913. Do not share.") == "Your OTP is [OTP hidden]. Do not share."
     assert mask_text("Rs.1250 debited on 08/11/26") == "Rs.1250 debited on 08/11/26"
+    assert mask_text("Your OTP is 4 8 2 9 1 3") == "Your OTP is [OTP hidden]"
+    assert mask_text("आपका ओटीपी 482913 है") == "आपका ओटीपी [OTP hidden] है"
+    assert find_otps("code 482-913") == ["482913"]
     print("otp ok")

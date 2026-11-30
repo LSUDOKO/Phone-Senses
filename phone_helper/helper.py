@@ -8,6 +8,10 @@ Runs on your Android phone inside Termux (standard library only):
 
 On a laptop, ``--mock`` serves synthetic fixture data instead of running termux-* commands.
 
+When ``--pair`` finds ``openssl`` (``pkg install openssl-tool``) it also makes a self-signed
+certificate, and the helper then serves HTTPS. The pairing code carries the certificate's SHA-256
+fingerprint, so the plugin pins it and nobody on the same Wi-Fi can read or change the traffic.
+
 Every request except an anonymous ping must carry X-PS-Timestamp, X-PS-Nonce and
 X-PS-Signature = hex(HMAC_SHA256(secret, METHOD\\nPATH_WITH_QUERY\\nTIMESTAMP\\nNONCE\\nSHA256_HEX(BODY))).
 The secret itself is never sent. See docs/04-architecture.md.
@@ -23,6 +27,10 @@ import json
 import os
 import re
 import secrets
+import shutil
+import socket
+import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -39,7 +47,8 @@ VERSION = "0.2.0"
 MAX_SKEW_S = 60
 NONCE_CACHE = 1000
 MAX_BODY = 64 * 1024
-GENERAL_RATE = (10, 1.0)      # 10 requests per second
+GENERAL_RATE = (10, 1.0)      # 10 signed requests per second
+ANON_RATE = (10, 1.0)         # unsigned pings and failed signatures get their own bucket
 SENSITIVE_RATE = (5, 60.0)    # 5 per minute for sms/send and call
 DEFAULT_SECRET_FILE = Path.home() / ".phone-senses" / "secret"
 MOCK_DIR = Path(__file__).resolve().parent / "mock_data"
@@ -224,14 +233,25 @@ class App:
     def _handle(self, method: str, raw_path: str, headers: Any, body: bytes) -> tuple[int, dict]:
         parts = urlsplit(raw_path)
         path = parts.path
-        if not self.limiter.allow("all", *GENERAL_RATE):
-            return 429, {"ok": False, "error": "rate_limited", "message": "too many requests"}
-        signed = bool(headers.get("X-PS-Signature"))
-        if method == "GET" and path == "/v1/ping" and not signed:
-            return 200, {"ok": True}
+        busy = 429, {"ok": False, "error": "rate_limited", "message": "too many requests"}
+        # Strangers on the network get their own bucket, so a flood of unsigned requests can never
+        # starve the paired plugin (find my phone, scam alerts).
+        if method == "GET" and path == "/v1/ping" and not headers.get("X-PS-Signature"):
+            return (200, {"ok": True}) if self.limiter.allow("anon", *ANON_RATE) else busy
         reason = self.auth.check(method, raw_path, headers, body)
         if reason:
+            if not self.limiter.allow("anon", *ANON_RATE):
+                return busy
             return 401, {"ok": False, "error": "unauthorized", "message": reason}
+        if not self.limiter.allow("all", *GENERAL_RATE):
+            return busy
+        status, payload = self._route(method, path, parts.query, body)
+        # The phone's UTC offset lets the plugin read Termux's local timestamps correctly even when
+        # Hermes runs in another time zone (e.g. a UTC server).
+        payload["tz_offset_s"] = time.localtime().tm_gmtoff
+        return status, payload
+
+    def _route(self, method: str, path: str, query: str, body: bytes) -> tuple[int, dict]:
         if path == "/v1/ping":
             if self._ping_info is None:
                 self._ping_info = commands.ping_info(self.runner)
@@ -246,7 +266,7 @@ class App:
             return 429, {"ok": False, "error": "rate_limited", "message": "max 5 per minute"}
         handler, kind = route
         if kind == "query":
-            params = {k: v[0] for k, v in parse_qs(parts.query).items()}
+            params = {k: v[0] for k, v in parse_qs(query).items()}
         else:
             try:
                 params = json.loads(body.decode("utf-8") or "{}")
@@ -263,8 +283,13 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
         sys_version = ""
 
         def _serve(self, method: str) -> None:
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0:
+                status, payload = 400, {"ok": False, "error": "bad_request", "message": "bad Content-Length"}
+            elif length > MAX_BODY:
                 status, payload = 413, {"ok": False, "error": "bad_request", "message": "body too large"}
             else:
                 body = self.rfile.read(length) if length > 0 else b""
@@ -304,6 +329,43 @@ def pair(secret_file: Path) -> str:
     return secret
 
 
+def cert_paths(secret_file: Path) -> tuple[Path, Path]:
+    return secret_file.with_name("cert.pem"), secret_file.with_name("key.pem")
+
+
+def fingerprint(cert: Path) -> str:
+    """SHA-256 of the certificate (DER), as the plugin pins it."""
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))).hexdigest()
+
+
+def make_cert(secret_file: Path) -> str | None:
+    """Create a fresh self-signed certificate next to the secret; None when openssl is missing."""
+    if not shutil.which("openssl"):
+        return None
+    cert, key = cert_paths(secret_file)
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+                    "-nodes", "-days", "3650", "-subj", "/CN=phone-senses", "-keyout", str(key), "-out", str(cert)],
+                   shell=False, check=True, capture_output=True, timeout=60)
+    os.chmod(key, 0o600)
+    return fingerprint(cert)
+
+
+def lan_ip() -> str:
+    """This device's address on the local network (a UDP connect sends no packet)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+def pairing_code(host: str, port: int, secret: str, fp: str | None) -> str:
+    """One line holding everything the plugin needs: ps1|<url>|<secret>|<cert fingerprint or ->."""
+    host = lan_ip() if host in ("", "0.0.0.0", "::") else host
+    return f"ps1|{'https' if fp else 'http'}://{host}:{port}|{secret}|{fp or '-'}"
+
+
 def load_secret(secret_file: Path) -> str | None:
     try:
         value = secret_file.read_text(encoding="utf-8").strip()
@@ -321,14 +383,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mock", action="store_true", help="serve synthetic data (for laptops and demos)")
     ap.add_argument("--mock-scenario", choices=["scam"], help="with --mock: add a scenario, e.g. 'scam' (a scam call in progress)")
     ap.add_argument("--secret-file", type=Path, default=DEFAULT_SECRET_FILE)
+    ap.add_argument("--no-tls", action="store_true", help="serve plain HTTP even if a certificate exists")
     args = ap.parse_args(argv)
 
     if args.pair:
         secret = pair(args.secret_file)
-        print("Phone Senses pairing code (shown once; paste it into the Hermes plugin setting 'helper_token'):")
+        try:
+            fp = None if args.no_tls else make_cert(args.secret_file)
+        except (subprocess.SubprocessError, OSError):
+            fp = None
+        if fp is None:
+            for path in cert_paths(args.secret_file):   # an old certificate would not match the new code
+                path.unlink(missing_ok=True)
+        print("Phone Senses pairing code (shown once). Paste the whole line into the Hermes plugin setting")
+        print("'helper_token'; it already contains the phone's address:")
         print()
-        print(f"    {secret}")
+        print(f"    {pairing_code(args.host, args.port, secret, fp)}")
         print()
+        if fp:
+            print("HTTPS is on: the plugin pins this phone's certificate.")
+        else:
+            print("No openssl found, so the link is plain HTTP. For encryption run: pkg install openssl-tool,")
+            print("then --pair again. Or use Tailscale, which encrypts everything.")
         print(f"Saved to {args.secret_file} (mode 600). Run --pair again to rotate it.")
         return 0
 
@@ -341,8 +417,18 @@ def main(argv: list[str] | None = None) -> int:
     runner = MockRunner(scenario=args.mock_scenario) if args.mock else commands.SubprocessRunner()
     app = App(secret, runner, mock=args.mock)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(app))
+    cert, key = cert_paths(args.secret_file)
+    scheme = "http"
+    if cert.is_file() and key.is_file() and not args.no_tls:
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(cert, key)
+        # Handshake in the request thread, so a slow client cannot block accept().
+        server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+        scheme = "https"
     mode = "MOCK data" if args.mock else "Termux:API"
-    print(f"Phone Senses helper {VERSION} ({mode}) listening on http://{args.host}:{args.port}")
+    print(f"Phone Senses helper {VERSION} ({mode}) listening on {scheme}://{args.host}:{args.port}")
+    if scheme == "https":
+        print(f"Certificate SHA-256: {fingerprint(cert)}")
     print("Set the Hermes plugin setting helper_url to this phone's address. Ctrl+C to stop.")
     if not args.mock:
         try:  # visible reminder on the phone that the helper is running

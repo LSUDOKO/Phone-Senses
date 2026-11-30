@@ -1,9 +1,10 @@
 """Score SMS for scam risk with simple, explainable weighted rules.
 
 Score 0-100. ``>= 60`` is high, ``30-59`` medium, otherwise low. Every hit adds a reason so the
-user can see *why* a message was flagged. Rules target the common Indian SMS scams: fake KYC /
+user can see *why* a message was flagged. Rules target the common Indian SMS scams (fake KYC /
 account blocking, electricity disconnection, lottery prizes, parcel re-delivery fees, refund
-apps, and look-alike links.
+apps, look-alike links, "digital arrest" threats), in English, Hindi and Hinglish, plus scams seen
+in every market: "Hi Mum, new number", gift cards, investment tips and paid "task" jobs.
 """
 from __future__ import annotations
 
@@ -11,6 +12,8 @@ import re
 from urllib.parse import urlsplit
 
 from . import scam_cn
+
+CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")   # Chinese characters
 
 I = re.IGNORECASE
 URL = re.compile(r"\b((?:https?://|www\.)[^\s]+|(?:bit\.ly|tinyurl\.com|goo\.gl|t\.ly|cutt\.ly|is\.gd|rb\.gy|"
@@ -42,6 +45,36 @@ RULES: list[tuple[str, int, re.Pattern]] = [
     ("asks to install an app", 35, re.compile(r"\.apk\b|\b(install|download)\s+(?:this|the|our)?\s*app\b|"
                                               r"\b(anydesk|teamviewer|quicksupport|rustdesk)\b", I)),
     ("asks for OTP / PIN", 30, re.compile(r"\b(share|send|tell|forward)\b.{0,20}\b(otp|pin|cvv|password)\b", I)),
+    ("police / authority threat", 35, re.compile(
+        r"\b(digital\s+arrest|arrest\s+warrant|money\s+laundering|narcotics|drugs?\s+(?:found|in\s+(?:your|the)\s+"
+        r"(?:parcel|package))|(?:cbi|ncb|customs|cyber\s*(?:crime|cell)|police|enforcement\s+directorate|trai|"
+        r"income\s+tax)\b.{0,60}\b(?:case|complaint|warrant|arrest|fir|investigation|disconnect(?:ed)?|"
+        r"suspend(?:ed)?|legal\s+action))", I | re.S)),
+    ("keeps you isolated / secret", 30, re.compile(
+        r"\b(?:do\s+not|don't|never)\s+(?:tell|inform|share\s+this\s+with)\s+(?:anyone|anybody|your\s+family|family)|"
+        r"\bstay\s+on\s+(?:the\s+)?(?:video\s+)?call\b|\b(?:keep|is)\s+(?:this\s+)?(?:strictly\s+)?confidential\b|"
+        r"किसी\s+को\s+(?:मत|न)\s+बताएं|\bkisi\s+ko\s+(?:mat|na)\s+batana\b", I)),
+    ("family 'new number' message", 30, re.compile(
+        r"\b(?:hi|hey|hello)\s+(?:mum|mom|mummy|mama|dad|papa|mummi)\b.{0,80}\b(?:new\s+number|lost\s+my\s+phone|"
+        r"broke\s+my\s+phone|phone\s+(?:is\s+)?(?:broken|lost))|\bthis\s+is\s+my\s+new\s+number\b", I | re.S)),
+    ("asks for gift cards", 30, re.compile(r"\b(gift\s*cards?|google\s+play\s+cards?|itunes\s+cards?|steam\s+cards?)\b"
+                                           r".{0,60}\b(buy|send|pay|code|scratch|photo)\b", I | re.S)),
+    ("investment / crypto tip", 30, re.compile(
+        r"\b(guaranteed\s+(?:returns?|profit)|double\s+your\s+money|\d+\s*%\s+(?:daily|weekly)\s+(?:returns?|profit)|"
+        r"(?:crypto|bitcoin|usdt|forex|ipo|stock)\b.{0,60}\b(?:vip\s+group|tips?\s+group|sure\s*shot|guaranteed))", I | re.S)),
+    ("paid 'task' job offer", 30, re.compile(
+        r"\b(part[\s-]?time\s+job|work\s+from\s+home|earn\s+(?:rs\.?\s*|₹|\$|£)?\s*[\d,]+\s*(?:per|a|/)\s*(?:day|hour))\b.{0,80}"
+        r"\b(like|review|rate|subscribe|task|whatsapp|telegram)\b", I | re.S)),
+    # Hindi (Devanagari has no \b around words) and Hinglish.
+    ("Hindi: account / KYC threat", 30, re.compile(
+        r"(?:खाता|अकाउंट|सिम|केवाईसी|KYC).{0,40}(?:बंद|ब्लॉक|निलंबित|अपडेट\s*करें)|"
+        r"\b(?:account|khata|sim)\s+(?:band|block|bandh)\s+ho\s+(?:jayega|jaega|jayegi|gaya)\b", I | re.S)),
+    ("Hindi: electricity cut threat", 30, re.compile(
+        r"बिजली.{0,60}(?:कट|काट|बंद)|\bbijli\b.{0,40}\b(?:kat|cut|band)\b", I | re.S)),
+    ("Hindi: asks for OTP", 30, re.compile(
+        r"(?:ओटीपी|OTP|पिन|कोड).{0,20}(?:बताएं|बताइए|बताओ|शेयर\s*करें|भेजें|भेजो)|"
+        r"\b(?:otp|pin|code)\s+(?:batao|bata\s+do|bataiye|share\s+karo|share\s+kijiye|bhejo|bhej\s+do)\b", I | re.S)),
+    ("Hindi: prize / lottery", 35, re.compile(r"(?:बधाई|आपने).{0,40}(?:जीता|जीते|इनाम|लॉटरी)|लॉटरी|\b(?:inaam|lottery\s+lagi)\b", I | re.S)),
 ]
 CALL_NUMBER = re.compile(r"\b(?:call|contact|whatsapp|dial)\b[^0-9+]{0,25}(\+?\d[\d\s-]{8,14}\d)", I)
 PAY_WITH_LINK = re.compile(r"\b(pay|fee|charges?|penalty)\b", I)
@@ -103,15 +136,18 @@ def score(body: str) -> dict:
 
     # Chinese scam texts share almost no vocabulary with the rules above
     # (impersonating police, "safe account", screen sharing, WeChat deposits),
-    # so they are scored by a second, additive rule set.
-    cn = scam_cn.score(text)
-    # An advisory zeroes only the Chinese subtotal (scam_cn does that itself).
-    # Never clamp the base score here: appending a "police notice" phrase to an
-    # English scam must not hide it.
-    if cn["advisory"]:
-        reasons.append("advisory: official anti-fraud notice")
-    total += cn["score"]
-    reasons.extend(cn["reasons"])
+    # so they are scored by a second, additive rule set. It runs only when the text has Chinese characters:
+    # its link and app-name rules (risky TLDs, AnyDesk/TeamViewer) would otherwise score English and Hindi texts a
+    # second time for what the rules above already counted.
+    if CJK.search(text):
+        cn = scam_cn.score(text)
+        # An advisory zeroes only the Chinese subtotal (scam_cn does that itself).
+        # Never clamp the base score here: appending a "police notice" phrase to an
+        # English scam must not hide it.
+        if cn["advisory"]:
+            reasons.append("advisory: official anti-fraud notice")
+        total += cn["score"]
+        reasons.extend(cn["reasons"])
 
     total = min(total, 100)
     level = "high" if total >= 60 else "medium" if total >= 30 else "low"

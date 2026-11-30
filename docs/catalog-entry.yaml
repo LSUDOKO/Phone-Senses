@@ -1,11 +1,12 @@
 # Submitted as NousResearch/hermes-agent#153363 (plugin-catalog/phone-senses.yaml), pinned at v0.1.0.
 # A SHA bump is a new PR: update sha + version here and in that file.
+# 0.2.0 is prepared below; replace the sha (and the image/screenshot URLs) with the release commit before opening that PR.
 name: phone-senses
 repo: https://github.com/LSUDOKO/Phone-Senses
 sha: ebf7004c2d9160670c44a77e415f0c117039cddc
 subdir: plugin
 title: Phone Senses
-description: "Give Hermes your own Android phone's senses through Termux:API: notification and SMS digests, sending SMS from your SIM, a bank and UPI money tracker with bill, subscription and delivery tracking, scam SMS warnings, a scam-in-progress tripwire (unsaved caller + screen-sharing app + OTP or debit, spoken warning on the phone), low-battery alerts and find my phone. Disclosure — needs the separately installed Termux and Termux:API apps (F-Droid) and runs the repo's own stdlib-only helper on the phone, which executes fixed termux-* commands (no shell) and serves an HMAC-signed HTTP API on the address you choose; the plugin talks only to that helper; reads notifications, SMS, call log, contacts, location and battery; sending SMS, calls, photos and OTP reveal always go to Hermes's approval prompt; OTPs are masked by default; parsed transactions (no message text), budgets, watch rules and approved photos are stored in the plugin's data directory; no telemetry."
+description: "Give Hermes your own Android phone's senses through Termux:API: notification and SMS digests, sending SMS from your SIM, a bank and UPI money tracker with bill, subscription and delivery tracking, scam SMS warnings, a scam-in-progress tripwire (unsaved SIM or WhatsApp caller + screen-sharing app, sideloaded APK or digital-arrest script + OTP or debit, spoken warning on the phone) that verifies callers through their saved number, texts a trusted guardian and builds a recovery pack; your plain-words rules for every agent, phone fingerprint countersign, a code vault and tamper-evident receipts; low-battery alerts and find my phone. Disclosure — needs the separately installed Termux and Termux:API apps (F-Droid) and runs the repo's own stdlib-only helper on the phone, which executes fixed termux-* commands (no shell) and serves an HMAC-signed HTTP API on the address you choose; the plugin talks only to that helper; reads notifications, SMS, call log, contacts, location and battery; sending SMS (including identity checks and guardian alerts), calls, photos, OTP reveal, clipboard reads, removing watch rules and marking an alert as a false alarm always go to Hermes's approval prompt; the helper serves HTTPS with a pinned certificate when openssl is installed; its pre_tool_call hook sees every Hermes tool call and applies the user's own rules (block or ask), optionally asking for the fingerprint on the phone instead of the Hermes prompt; its transform_tool_result hook masks one-time codes in the results of other tools that read mail, messages or the web (never files, code or terminal output; can be turned off); its post_tool_call hook writes hash-chained receipts (no message text); OTPs are masked by default; parsed transactions (no message text), budgets, watch rules, scam-signal memory (kinds and numbers, no message text), alert verdicts and approved photos are stored in the plugin's data directory; no telemetry."
 maintainer: LSUDOKO
 tier: community
 category: tools
@@ -51,7 +52,15 @@ capabilities:
   - phone_watch_remove
   - phone_watch_check
   - phone_brief
+  - phone_verify
+  - phone_incident_mark
+  - phone_recovery_pack
+  - phone_shield_score
+  - phone_rules
+  - phone_receipts
   provides_hooks:
   - pre_tool_call
+  - post_tool_call
+  - transform_tool_result
   provides_middleware: []
   requires_env: []

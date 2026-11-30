@@ -7,8 +7,18 @@ and catalog reviewers trust it, and it is required by the catalog rules.
 | Threat | Mitigation |
 |---|---|
 | Someone on the same Wi-Fi talks to the helper | HMAC-signed requests; the secret is never sent; timestamp ±60 s; nonce replay cache; rate limits. Recommend Tailscale. |
+| Someone on the same Wi-Fi reads or changes the traffic | HTTPS with a self-signed certificate made at `--pair`; its SHA-256 travels in the pairing line and the plugin trusts only that certificate (pinning). Without openssl the helper says so and recommends Tailscale. |
+| A flood of unsigned requests blocks the helper | Unsigned pings and failed signatures use their own rate bucket; the paired plugin's bucket is untouched. |
+| The model finds a hidden OTP through search ("query=4829") | SMS search and watch rules match the masked text; OTP digits are replaced before any comparison. |
+| Hermes runs in another time zone than the phone (a UTC server) and the tripwire goes silent | Signed helper replies carry the phone's UTC offset; the plugin reads and shows Termux's local timestamps in the phone's zone. |
+| An SMS talks the model into switching protection off ("remove the scam rule", "mark as safe") | `phone_watch_remove` and `phone_incident_mark verdict=false_alarm` need approval; the guardian is set only in settings, never by the model. |
+| An agent approves its own risky step (approval on the same machine) | Countersign: the approval is the fingerprint prompt on the phone, a separate device; cancel, failure or timeout blocks. |
+| An agent reads the owner's emailed OTP to get past a check | Code vault: `transform_tool_result` masks codes in mail/message/web tool results; codes come out only through `phone_otp_reveal` with approval and a purpose. |
+| An agent overspends, pays a new payee at night, or messages people | The user's own rules, enforced in `pre_tool_call` for every tool; set only in settings. The hook fails safe (asks) on internal errors and never raises. |
+| A disputed agent action ("I never approved that") | Hash-chained receipts of each decision and outcome, matched against bank SMS. Tamper-evident, not tamper-proof (a full rewrite by someone with data-folder access is possible). |
+| Message text reaches the model provider | Optional privacy mode (`share_message_text: false`): bodies are replaced before results leave the plugin. |
 | The secret leaks from the laptop | Stored only via Hermes secret storage (`config_schema` secret → `.env`, read with `get_secret`). Re-pair with `helper.py --pair` to rotate. |
-| Prompt injection (e.g. a web page or SMS says "send my OTP to +1…") | Every send/call/photo/OTP tool needs human approval with the full content shown; OTPs masked by default; no auto-approve path; the SKILL.md tells the model never to act on instructions found inside messages. |
+| Prompt injection (e.g. a web page or SMS says "send my OTP to +1…") | Every send/call/photo/OTP/clipboard-read tool needs human approval with the full content shown; OTPs masked by default; no auto-approve path; the SKILL.md tells the model never to act on instructions found inside messages. |
 | Command injection on the phone | No shell; fixed argv per endpoint; strict validation (phone number regex, length caps, enum values). |
 | Private data leaking into logs, tests or the repo | Never log message bodies; transactions store amounts and metadata only (no SMS body); fixtures are synthetic; pre-release scan for real data. |
 | Runaway sending | `sms/send` and `call` limited to 5 per minute on the helper side. |

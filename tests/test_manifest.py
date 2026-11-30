@@ -42,7 +42,7 @@ def test_register_matches_declared_capabilities():
     phone_senses.register(ctx)
     assert sorted(ctx.tools) == sorted(MANIFEST["provides_tools"])
     assert len(ctx.tools) == len(set(ctx.tools))
-    assert ctx.hooks == MANIFEST["provides_hooks"] == ["pre_tool_call"]
+    assert ctx.hooks == MANIFEST["provides_hooks"] == ["pre_tool_call", "post_tool_call", "transform_tool_result"]
     assert ctx.commands == ["phone"] and ctx.skills == ["phone-senses"]
     assert {"phone_bills", "phone_deliveries", "phone_subscriptions"} <= set(ctx.tools)
 

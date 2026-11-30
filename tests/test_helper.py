@@ -185,3 +185,69 @@ def test_mock_relative_dates_in_bodies(helper, app, tmp_path):
     assert back == (runner.started - datetime.timedelta(days=3)).strftime("%d %b %Y")
     sms = call(helper, app, "GET", "/v1/sms?limit=100&box=all")[1]["data"]
     assert "{{" not in json.dumps(sms) and "@" not in "".join(m["received"] for m in sms)
+
+
+def test_unsigned_flood_does_not_starve_the_paired_plugin(helper, app):
+    """A stranger on the Wi-Fi hammering the helper must not block find-my-phone or scam alerts."""
+    anon = [app.handle("GET", "/v1/ping", {}, b"")[0] for _ in range(15)]
+    forged = [app.handle("GET", "/v1/status", {"X-PS-Timestamp": "1", "X-PS-Nonce": "n",
+                                               "X-PS-Signature": "bad"}, b"")[0] for _ in range(5)]
+    assert anon[:10] == [200] * 10 and anon[10:] == [429] * 5 and forged == [429] * 5
+    assert call(helper, app, "GET", "/v1/status")[0] == 200
+
+
+def test_signed_replies_carry_the_phone_utc_offset(helper, app):
+    status, payload = call(helper, app, "GET", "/v1/status")
+    assert status == 200 and payload["tz_offset_s"] == time.localtime().tm_gmtoff
+    assert "tz_offset_s" not in app.handle("GET", "/v1/ping", {}, b"")[1]   # strangers learn nothing
+
+
+def test_bad_content_length_is_rejected(helper, mock_server):
+    import http.client
+    url, _, _ = mock_server
+    host, port = url.split("//")[1].split(":")
+    conn = http.client.HTTPConnection(host, int(port), timeout=5)
+    conn.putrequest("POST", "/v1/sms/send")
+    conn.putheader("Content-Length", "abc")
+    conn.endheaders()
+    resp = conn.getresponse()
+    assert resp.status == 400 and json.loads(resp.read())["error"] == "bad_request"
+
+
+def test_pairing_code(helper):
+    code = helper.pairing_code("100.64.1.2", 8765, "s" * 64, "ab" * 32)
+    assert code == f"ps1|https://100.64.1.2:8765|{'s' * 64}|{'ab' * 32}"
+    assert helper.pairing_code("10.0.0.5", 8765, "x", None) == "ps1|http://10.0.0.5:8765|x|-"
+    assert helper.pairing_code("0.0.0.0", 1, "x", None).startswith("ps1|http://")   # resolves a real address
+
+
+@pytest.mark.skipif(not __import__("shutil").which("openssl"), reason="needs the openssl command")
+def test_https_with_a_pinned_certificate(helper, tmp_path):
+    """End to end: the helper's certificate, the pairing code's fingerprint and the plugin's pinning."""
+    import ssl
+    import threading
+    from http.server import ThreadingHTTPServer
+
+    from phone_senses.client import PhoneClient, PhoneError, parse_pairing
+
+    secret_file = tmp_path / "secret"
+    secret = helper.pair(secret_file)
+    fp = helper.make_cert(secret_file)
+    cert, key = helper.cert_paths(secret_file)
+    assert fp == helper.fingerprint(cert) and oct(key.stat().st_mode)[-3:] == "600"
+    app = helper.App(secret, helper.MockRunner(), mock=True)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), helper.make_handler(app))
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+    try:
+        code = helper.pairing_code("127.0.0.1", server.server_address[1], secret, fp)
+        got_secret, url, got_fp = parse_pairing(code)
+        assert PhoneClient(url, got_secret, fingerprint=got_fp).get("/v1/status")["battery"]["percentage"] == 76
+        with pytest.raises(PhoneError) as exc:   # a different certificate (a man in the middle) is refused
+            PhoneClient(url, got_secret, fingerprint="0" * 64).get("/v1/status")
+        assert exc.value.code == "unauthorized"
+    finally:
+        server.shutdown()
+        server.server_close()
