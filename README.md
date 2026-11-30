@@ -81,13 +81,24 @@ The app's **Money was taken** button has a "Call 1930" button and these steps, a
 
 ## Your data
 
-- **Kept until you delete it:** your mobile number, the name your family calls you (optional), your
-  language, and your family list.
-- **Kept for 24 hours, then deleted automatically:** Kin Verify questions and answers.
-- **Never stored:** the text of messages you check, your screenshots, your sign-in codes (only a scrambled
-  check value, for 5 minutes).
+- **Kept until you delete it:**
+  - your mobile number;
+  - the name your family calls you (optional);
+  - your language;
+  - your family list;
+  - when you last used Phone Senses, and which optional protections are on (on/off only).
+- **Kept for 24 hours, then deleted automatically:**
+  - Kin Verify questions and answers;
+  - your "Was this right?" answers, with your optional note.
+- **Never stored:**
+  - the text of messages you check;
+  - your screenshots;
+  - your sign-in codes (only a scrambled check value is kept, for 5 minutes).
+- **Anonymous daily totals** (for example "120 messages checked today") measure the pilot; they aren't linked
+  to anyone.
 - **Before anything goes to our server,** the app tells you what and why, and waits for "I agree".
 - **To delete everything:** Settings → **Delete my data**. On WhatsApp, send `DELETE`.
+- **Full privacy policy (draft):** [`site/privacy.html`](site/privacy.html).
 
 ---
 
@@ -102,7 +113,9 @@ Phone Senses is four parts in one repository. They share one decision engine.
 | **Decision engine** (`plugin/kinward_core/`) | Standard library only. Scam and link checks, OTP and UPI parsers, typed decisions with the act-or-escalate cascade, the Kin Verify state machine, Pause rules, and every sentence in English and Hindi. | [`docs/04-architecture.md`](docs/04-architecture.md) |
 | **Hermes Agent plugin** (`plugin/`, `phone_helper/`) | The original Phone Senses: your Android phone's senses for [Hermes Agent](https://hermes-agent.nousresearch.com) through Termux:API, with a live scam tripwire, and rules, fingerprint countersign, a code vault and receipts for every agent. | [`docs/hermes-plugin.md`](docs/hermes-plugin.md) |
 
-What's next for agents: [`docs/AGENT_LAYER.md`](docs/AGENT_LAYER.md) (design only).
+Pilot: [`PILOT_PLAN.md`](PILOT_PLAN.md), the setup guides ([English](docs/pilot/SETUP_GUIDE.en.md),
+[हिंदी](docs/pilot/SETUP_GUIDE.hi.md)), [`android/PLAY_DATA_SAFETY.md`](android/PLAY_DATA_SAFETY.md).
+Agents (design only): [`docs/AGENT_LAYER.md`](docs/AGENT_LAYER.md).
 
 ### Run it locally
 
@@ -125,7 +138,7 @@ cd android && ./gradlew :app:testDebugUnitTest                  # Android JVM te
 ```
 
 **Latest results:**
-- Python: 381 passed, 1 expected failure (a documented OTP-detection limit). The backend tests also pass
+- Python: 386 passed, 1 expected failure (a documented OTP-detection limit). The backend tests also pass
   on PostgreSQL 16.
 - Android: 6 JVM tests, and 8 instrumented tests on an API 35 emulator. The instrumented tests run
   onboarding → Check anything → family invite → Kin Verify amber, then red, end to end; they also cover
