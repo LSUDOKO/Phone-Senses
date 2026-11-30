@@ -104,8 +104,9 @@ Once confirmed, move it to `PAYMENT_APPS`, and add any big bank app that's missi
 - [ ] **Free pilot hosting** set up by the owner as in `DEPLOY_FREE.md`:
   - [ ] Render web service (Docker, Singapore) and Neon Postgres (Singapore).
   - [ ] The keep-awake ping is working.
-  - [ ] Backups: weekly backups are enabled, and **one real backup has been downloaded, decrypted and
-        restored** into a scratch database (`tests/test_backup.py` proves the tool; this proves the setup).
+  - [ ] Backups: the **private** `phone-senses-backups` repo is set up with its workflow and secrets, and
+        **one real backup has been downloaded, decrypted and restored** into a scratch database
+        (`tests/test_backup.py` proves the tool; this proves the setup).
   - [ ] `SERVER_KEY` and the backup private key are stored in the owner's password manager. Losing
         `SERVER_KEY` signs every phone out.
 - [ ] **DLT registration** for Indian SMS: entity, sender ID and the sign-in template (`backend/README.md`).

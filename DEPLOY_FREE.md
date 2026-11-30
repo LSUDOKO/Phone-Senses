@@ -5,7 +5,8 @@
   address.
 - **Neon**'s free Postgres holds the data: Singapore, and the free plan doesn't expire.
 - **cron-job.org** keeps the service awake, with **GitHub Actions** as a backup pinger.
-- **GitHub Actions** also makes a weekly encrypted backup that only your private key can open.
+- A **private** GitHub repository (`phone-senses-backups`) makes a weekly encrypted backup that only your
+  private key can open. Backups never go to the public code repository.
 
 You create every account yourself. This file never needs one created for you. Allow about 45 minutes. All
 facts below were checked against the providers' docs in November 2026; re-check anything marked ⚠ if it's
@@ -25,8 +26,8 @@ been a while.
 | Neon free: **1 GB storage**, **100 compute-hours a month**, compute **sleeps after 5 minutes idle** and wakes in a few hundred ms | `/health` never touches the database, and the clean-up job runs hourly, so Neon sleeps most of the time. If compute hours run out, the database (and backups) stop until next month. |
 | Neon free keeps only **6 hours** of restore history and has no scheduled backups | The weekly encrypted backup (step 6) is the real backup. |
 | Neon has **no India region**; the closest is Singapore | Pilot data is stored in Singapore. The privacy policy draft says so. |
-| GitHub scheduled workflows run **only from `main`**, can be **delayed or dropped** at busy times, and **stop after 60 days** with no repo activity (public repos) | cron-job.org is the main pinger. Check the backup runs monthly. |
-| In a public repo **anyone signed in to GitHub can download workflow artifacts** | That's why backups are encrypted before upload. Never upload an unencrypted dump. |
+| GitHub scheduled workflows run **only from the default branch**, can be **delayed or dropped** at busy times, and **stop after 60 days** with no activity in public repos | cron-job.org is the main pinger, and the public keep-awake workflow is only a backup. The backup job lives in a private repo, so check its runs monthly. |
+| In a public repo **anyone signed in to GitHub can download workflow artifacts** | That's why backups live in a **private** repository, and are still encrypted there. |
 
 ## Step 1. Neon: the database (about 5 minutes)
 
@@ -106,7 +107,11 @@ The Android release build gets the address at build time:
    variables → Actions → Variables** → **New variable** `BACKEND_URL` =
    `https://<your-service>.onrender.com`. The `keep-awake` workflow then pings at :07, :17, … every hour.
 
-## Step 6. Weekly encrypted backups (about 10 minutes)
+## Step 6. Weekly encrypted backups, in a separate PRIVATE repository (about 15 minutes)
+
+Backups never touch the public code repository. They live in a **private** repository that only you can see.
+The workflow there fetches the backup tool from the public code (which has no secrets), dumps the database,
+encrypts the dump to your public key, and stores it as a private artifact.
 
 1. **Make the key pair, on your own computer:**
    ```bash
@@ -115,16 +120,26 @@ The Android release build gets the address at build time:
    It prints the **public** key (`age1…`). The **private** key is in `~/phone-senses-backup.key`. Put a copy in
    your password manager and keep it **offline**. Without it, backups can't be opened. Never put it on
    GitHub, Render or Neon.
-2. **GitHub → Settings → Secrets and variables → Actions:**
+2. **Create the private repository:** GitHub → **New repository** → name `phone-senses-backups` →
+   **Private** → create.
+3. **Add the workflow:** copy `deploy/backups-repo/.github/workflows/backup.yml` (and its `README.md`) from
+   this repository into the new one, keeping the same paths. You can use GitHub's **Add file → Create new
+   file** and paste.
+4. **In `phone-senses-backups` → Settings → Secrets and variables → Actions:**
    - Secrets:
      - `BACKUP_DATABASE_URL` = the Neon **direct** string from step 1
      - `BACKUP_AGE_RECIPIENT` = the public key `age1…`
    - Variables:
-     - `BACKUPS_ENABLED` = `true`
      - `PG_MAJOR` = `17` (or your Neon Postgres version)
-3. After the merge to `main`: **Actions → backup → Run workflow** once. It should finish green with an
-   artifact `phone-senses-backup-N` (kept 90 days). After that it runs every Monday at 03:00 IST.
-4. **Try a restore once,** into a scratch Neon branch or a local Postgres, never into the live database:
+     - `CODE_REF` = `main`, or `kinward-foundation` until the merge
+5. **Actions → backup → Run workflow** once. It should finish green with an artifact
+   `phone-senses-backup-N`, kept 90 days (`RETENTION_DAYS`, up to 400). After that it runs every Monday at
+   03:07 IST.
+   - **Cost:** private repositories on GitHub Free include a monthly Actions allowance (about $12 of compute,
+     roughly 2,000 Linux minutes) and **500 MB** of artifact storage. One run takes a few minutes, and a
+     pilot backup is a few MB.
+   - The "disabled after 60 days without activity" rule is documented for **public** repositories.
+6. **Try a restore once,** into a scratch Neon branch or a local Postgres, never into the live database:
    ```bash
    # download the artifact from the workflow run, unzip it, then:
    uv run --extra backend --extra backup --extra postgres python -m backend.backup restore \
@@ -135,7 +150,7 @@ The Android release build gets the address at build time:
 
    The files are standard **age** files, so `age -d -i ~/phone-senses-backup.key FILE | pg_restore …` works too.
 
-Without the merge you can still back up by hand from your computer, with `pg_dump` 17+ installed:
+You can also back up by hand from your own computer, with `pg_dump` 17+ installed:
 `DATABASE_URL=… BACKUP_AGE_RECIPIENT=age1… uv run --extra backup python -m backend.backup dump --out backups`.
 
 ## Step 7. Check, then once a week
