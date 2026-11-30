@@ -60,6 +60,10 @@ The "AnyDesk installed" signal is staged (a labelled test notification); the pho
 <img src="site/media/feature-upi.gif" alt="UPI money received this week (amounts blurred)" width="100%">
 
 ### Scam texts and one-time codes
+Scam scoring covers the English/Indian patterns (fake KYC, UPI refunds, parcel re-delivery fees)
+and the Chinese ones (impersonating police, "safe account", deposit-before-refund, screen sharing,
+task/rebate and loan bait); links on carrier, bank and government domains are not treated as
+phishing, and official anti-fraud advisories are not reported as scams.
 <img src="site/media/feature-scam.gif" alt="Is this SMS a scam: high risk, with the reasons" width="100%">
 <img src="site/media/feature-otp.gif" alt="The OTP stays hidden: revealing it needs approval, nobody approved, so it stayed hidden" width="100%">
 
