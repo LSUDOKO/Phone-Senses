@@ -10,7 +10,8 @@
 
 <p align="center">
   <a href="https://github.com/LSUDOKO/Phone-Senses/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/LSUDOKO/Phone-Senses/actions/workflows/tests.yml/badge.svg"></a>
-  <img alt="210 tests" src="https://img.shields.io/badge/tests-210%20passing-1F2BFF">
+  <a href="https://github.com/LSUDOKO/Phone-Senses/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/LSUDOKO/Phone-Senses?style=flat&color=1F2BFF"></a>
+  <a href="https://github.com/LSUDOKO/Phone-Senses/releases/latest"><img alt="latest release" src="https://img.shields.io/github/v/release/LSUDOKO/Phone-Senses?color=1F2BFF"></a>
   <img alt="26 tools" src="https://img.shields.io/badge/tools-26-1F2BFF">
   <img alt="Hermes Agent 0.23+" src="https://img.shields.io/badge/Hermes%20Agent-0.23%2B-050507">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-050507">
@@ -326,7 +327,7 @@ Phone Senses is that API layer for Hermes. It pairs well with screen-driving plu
 
 ## Development
 ```bash
-python -m pytest -q                                  # 210 tests, no phone needed, about 2 seconds
+python -m pytest -q                                  # no phone needed, about 2 seconds
 hermes plugins validate plugin --install-deps        # catalog checks
 ```
 Repository layout: `plugin/` (the Hermes plugin, catalog `subdir`), `phone_helper/` (runs on the phone),
@@ -338,6 +339,20 @@ Repository layout: `plugin/` (the Hermes plugin, catalog `subdir`), `phone_helpe
 Ultramarine `#1F2BFF`, Ink `#050507`, Paper `#F1F1EE`, a chrome gradient for the wordmark;
 [Archivo](https://fonts.google.com/specimen/Archivo) for display and text, [Geist Mono](https://fonts.google.com/specimen/Geist+Mono) for labels.
 The mark is a phone frame built from blocks whose top corner breaks away as a sensing pixel (`brand/mark.svg`).
+
+## Contributing
+Bug reports, new parsers (banks, regions, languages) and phone test reports are welcome.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), then pick an issue labelled
+[`good first issue`](https://github.com/LSUDOKO/Phone-Senses/labels/good%20first%20issue).
+Security problems go through [SECURITY.md](SECURITY.md), not public issues.
+
+<a href="https://github.com/LSUDOKO/Phone-Senses/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=LSUDOKO/Phone-Senses" alt="Contributors">
+</a>
+
+If Phone Senses is useful to you, a star helps other Hermes users find it.
+
+[![Star history](https://api.star-history.com/svg?repos=LSUDOKO/Phone-Senses&type=Date)](https://star-history.com/#LSUDOKO/Phone-Senses&Date)
 
 ## License
 MIT © 2026 Arpit Singh
