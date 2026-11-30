@@ -1,5 +1,5 @@
 name: phone-senses
-version: 0.1.0
+version: 0.2.0
 manifest_version: 2
 description: Give Hermes your Android phone's senses through Termux:API (notifications, SMS, money tracking, bills, deliveries, scam warnings and a live scam tripwire, find my phone) with approval for every send
 author: Arpit Singh
