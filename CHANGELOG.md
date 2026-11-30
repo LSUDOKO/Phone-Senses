@@ -14,6 +14,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   government domains, and flags official anti-fraud advisories (which quote scam scripts verbatim)
   so they are not reported as scams. 12 scam and 8 legitimate Chinese messages are pinned in
   `tests/test_scam_cn.py`.
+  Thanks to @zimuge-doudou (#2).
+
+### Fixed
+- An official anti-fraud phrase ("警方提示") appended to a scam no longer hides it: an advisory
+  only zeroes the Chinese subtotal, never the English score, and only when the text makes no demand.
 
 ## [0.1.0] - 2026-11-11
 
