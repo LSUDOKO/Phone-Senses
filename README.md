@@ -302,6 +302,13 @@ PHONE_SENSES_SECRET=/tmp/ps-secret python scripts/try_tool.py phone_notification
 ```
 All mock data is synthetic: fake names and +91 9000000xxx numbers.
 
+Or run the mock helper from the [container image](https://github.com/LSUDOKO/Phone-Senses/pkgs/container/phone-senses-mock)
+(amd64 and arm64). The first start prints a pairing code for the `helper_token` setting:
+```bash
+docker run -d --name phone-senses-mock -p 8765:8765 -v phone-senses:/home/ps/.phone-senses ghcr.io/lsudoko/phone-senses-mock
+docker logs phone-senses-mock          # pairing code
+```
+
 ## Privacy and disclosures
 **What Phone Senses does on your devices**
 - **Phone helper:** runs a small Python HTTP server inside Termux on your Android phone, on the address
