@@ -56,7 +56,7 @@ def handle(conn, inc, settings, transport, now: int) -> None:
 
     user = flows.get_or_create_user(conn, sender, now)
     lang = "en" if word in ENGLISH else "hi" if word in HINDI else lang
-    conn.execute(users.update().where(users.c.id == user["id"]).values(wa_last_at=now, lang=lang))
+    conn.execute(users.update().where(users.c.id == user["id"]).values(wa_last_at=now, lang=lang, last_active_at=now))
     user = {**user, "lang": lang, "wa_last_at": now}
     if not user["consent_at"]:
         if word in AGREE:
@@ -91,7 +91,8 @@ def handle(conn, inc, settings, transport, now: int) -> None:
             image = transport.fetch_media(inc.media_id)
         except Exception:                             # media gone or unreachable: say so, never crash the webhook
             image = b""
-        return transport.send_text(sender, flows.as_message(flows.check_image(image, settings, lang)))
+        res = flows.counted(conn, flows.check_image(image, settings, lang), "bot", now)
+        return transport.send_text(sender, flows.as_message(res))
     if inc.kind == "text" and text:
-        return transport.send_text(sender, flows.as_message(flows.check_text(text, lang)))
+        return transport.send_text(sender, flows.as_message(flows.counted(conn, flows.check_text(text, lang), "bot", now)))
     return reply("bot.help")

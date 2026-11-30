@@ -383,6 +383,7 @@ private fun CheckScreen(lang: String, store: Store, api: Api, speaker: Speaker, 
             ResultCard(r.getString("verdict"), r.getString("headline"), r.optJSONArray("reasons").strings(),
                 r.optString("action").ifEmpty { null })
             BigButton(t("read_aloud"), { speaker.say(r.getString("headline") + " " + r.optString("action"), lang) }, primary = false)
+            key(r) { FeedbackBox(lang, api, r) }
         }
         Field(text, { text = it.take(10_000) }, t("check_paste"), lines = 4, tag = "message")
         BigButton(if (busy) t("checking") else t("check_button"), { checkText(text) }, enabled = !busy && text.isNotBlank())
@@ -577,5 +578,41 @@ fun AutoProtectOffer(lang: String) {
             store.autoProtect = true
             if (AutoProtect.accessGranted(context)) on = true else settings.launch(AutoProtect.settingsIntent(context))
         })
+    }
+}
+
+/** "Was this right?" under a verdict. Sends the verdict, its reason codes and an optional note: never the
+ *  message. Kept by the server only for its short retention; the yes/no also counts toward pilot metrics. */
+@Composable
+fun FeedbackBox(lang: String, api: Api, result: JSONObject) {
+    val scope = rememberCoroutineScope()
+    var right by remember { mutableStateOf<Boolean?>(null) }
+    var note by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    val t = { key: String -> Strings.t(lang, key) }
+    fun send(withNote: Boolean) {
+        val body = JSONObject().put("verdict", result.getString("verdict")).put("right", right == true)
+            .put("reason_codes", result.optJSONArray("reason_codes") ?: JSONArray())
+        if (withNote && note.isNotBlank()) body.put("note", note.trim().take(500))
+        sent = true                                   // thank the person at once; a lost feedback is not their problem
+        scope.launch { runCatching { api.post("/v1/feedback", body) } }
+    }
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp).testTag("feedback"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        when {
+            sent -> Body(t("fb_thanks"))
+            right == null -> {
+                Text(t("fb_question"), style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ right = true }, Modifier.weight(1f).heightIn(min = 60.dp)) { Text(t("fb_yes"), fontSize = 18.sp) }
+                    OutlinedButton({ right = false }, Modifier.weight(1f).heightIn(min = 60.dp)) { Text(t("fb_no"), fontSize = 18.sp) }
+                }
+            }
+            else -> {
+                Field(note, { note = it.take(500) }, t("fb_note"), lines = 2, tag = "fb_note")
+                BigButton(t("fb_send"), { send(withNote = true) })
+                TextButton({ send(withNote = false) }) { Text(t("fb_skip"), fontSize = 18.sp) }
+            }
+        }
     }
 }

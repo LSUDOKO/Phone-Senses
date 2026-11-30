@@ -71,6 +71,13 @@ object Strings {
         "error_network" to "Can't reach Phone Senses. Check your internet and try again.",
         "error_code" to "That code didn't work. Please try again.",
         "error_other" to "Something went wrong. Please try again.",
+        "fb_question" to "Was this right?",
+        "fb_yes" to "Yes, right",
+        "fb_no" to "No, wrong",
+        "fb_note" to "Anything to tell us? (optional, no personal details)",
+        "fb_send" to "Send",
+        "fb_skip" to "Skip",
+        "fb_thanks" to "Thank you. This helps us get better.",
     )
     val hi = mapOf(
         "choose_lang" to "अपनी भाषा चुनें",
@@ -140,6 +147,13 @@ object Strings {
         "error_network" to "Phone Senses से जुड़ नहीं पाए। इंटरनेट देखें और फिर कोशिश करें।",
         "error_code" to "यह कोड काम नहीं किया। फिर से कोशिश करें।",
         "error_other" to "कुछ गड़बड़ हो गई। फिर से कोशिश करें।",
+        "fb_question" to "क्या यह सही था?",
+        "fb_yes" to "हाँ, सही",
+        "fb_no" to "नहीं, गलत",
+        "fb_note" to "कुछ बताना चाहें? (ज़रूरी नहीं, कोई निजी जानकारी न लिखें)",
+        "fb_send" to "भेजें",
+        "fb_skip" to "छोड़ें",
+        "fb_thanks" to "धन्यवाद। इससे हमें बेहतर बनने में मदद मिलती है।",
     )
 
     fun t(lang: String, key: String, vararg values: Pair<String, Any>): String {

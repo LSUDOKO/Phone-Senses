@@ -2,7 +2,9 @@
 OTPs as a keyed hash, checks not at all, verifications and webhook ids only for RETENTION_HOURS."""
 from __future__ import annotations
 
-from sqlalchemy import Boolean, Column, Integer, MetaData, String, Table, create_engine
+import time
+
+from sqlalchemy import Boolean, Column, Integer, MetaData, String, Table, create_engine, func, select
 from sqlalchemy.engine import Engine
 
 metadata = MetaData()
@@ -16,6 +18,12 @@ users = Table(
     Column("consent_at", Integer),               # server processing disclosed and agreed
     Column("wa_last_at", Integer),               # last message from them to the bot (WhatsApp 24 h window)
     Column("created_at", Integer, nullable=False),
+    # Pilot metrics: when they last used Phone Senses (for 7/30-day retention) and which optional protections
+    # are on. No content; deleted with the user.
+    Column("last_active_at", Integer),
+    Column("auto_protect", Boolean),
+    Column("call_warnings", Boolean),
+    Column("payment_warnings", Boolean),
 )
 otp_challenges = Table(
     "otp_challenges", metadata,
@@ -53,6 +61,25 @@ verifications = Table(
     Column("state", String(10), nullable=False),
     Column("unclear", Boolean, nullable=False, default=False),
 )
+# "Was this right?" after a verdict: kept RETENTION_HOURS like everything short-lived. The checked message is
+# never part of it; the optional note is the person's own words, capped at 500 characters.
+feedback = Table(
+    "feedback", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("user_id", Integer, nullable=False, index=True),
+    Column("verdict", String(10), nullable=False),
+    Column("right", Boolean, nullable=False),
+    Column("reason_codes", String(400), nullable=False, default=""),
+    Column("note", String(500)),
+    Column("created_at", Integer, nullable=False),
+)
+# Pilot metrics: one number per day per event name. Not linked to any person, so it outlives deletion.
+metrics_daily = Table(
+    "metrics_daily", metadata,
+    Column("day", String(10), primary_key=True),
+    Column("name", String(60), primary_key=True),
+    Column("count", Integer, nullable=False, default=0),
+)
 seen_messages = Table(
     "seen_messages", metadata,
     Column("id", String(128), primary_key=True),
@@ -67,10 +94,24 @@ def connect(url: str) -> Engine:
     return engine
 
 
+def count(conn, name: str, now: int, by: int = 1) -> None:
+    """Add to today's counter (UTC day). Event names only, never content or ids."""
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    hit = conn.execute(metrics_daily.update().where(metrics_daily.c.day == day, metrics_daily.c.name == name)
+                       .values(count=metrics_daily.c.count + by)).rowcount
+    if not hit:
+        conn.execute(metrics_daily.insert().values(day=day, name=name, count=by))
+
+
 def purge(conn, now: int, retention_hours: int) -> None:
     """Delete what is only kept briefly (DPDP: keep data no longer than needed)."""
     cutoff = now - retention_hours * 3600
+    unanswered = conn.execute(select(func.count()).select_from(verifications).where(
+        verifications.c.started_at < cutoff, verifications.c.state.in_(("pending", "expired")))).scalar()
+    if unanswered:
+        count(conn, "verify:no_answer", now, unanswered)
     conn.execute(verifications.delete().where(verifications.c.started_at < cutoff))
+    conn.execute(feedback.delete().where(feedback.c.created_at < cutoff))
     conn.execute(seen_messages.delete().where(seen_messages.c.at < cutoff))
     conn.execute(otp_challenges.delete().where(otp_challenges.c.window_start < now - 3600,
                                                otp_challenges.c.expires_at < now))

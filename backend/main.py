@@ -66,13 +66,26 @@ class VerifyIn(BaseModel):
     member_id: int
 
 
+class FeedbackIn(BaseModel):
+    verdict: str = Field(max_length=10)
+    right: bool
+    reason_codes: list[str] = Field(default_factory=list, max_length=10)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class StatusIn(BaseModel):
+    auto_protect: bool = False
+    call_warnings: bool = False
+    payment_warnings: bool = False
+
+
 def create_app(settings: Settings | None = None, transport=None, otp_provider=None) -> FastAPI:
     settings = (settings or Settings.from_env()).checked()
     engine = db.connect(settings.database_url)
-    transport = transport or (whatsapp.MockTransport() if settings.whatsapp_transport == "mock" else
+    transport = transport or (whatsapp.MockTransport(settings.whatsapp_mock_file) if settings.whatsapp_transport == "mock" else
                               whatsapp.CloudTransport(settings.whatsapp_token, settings.whatsapp_phone_number_id,
                                                       settings.whatsapp_api_version))
-    otp_provider = otp_provider or otp.make_provider(settings.otp_provider)
+    otp_provider = otp_provider or otp.make_provider(settings.otp_provider, settings.otp_file)
     nonces = auth.Nonces()
 
     def purge_now() -> None:
@@ -106,6 +119,9 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
         user = flows.user_by_id(c, row.user_id) if row else None
         if user is None:
             raise HTTPException(401, "unauthorized")
+        now = int(time.time())
+        if (user["last_active_at"] or 0) < now - 3600:     # for 7/30-day retention; an hour's precision is plenty
+            c.execute(users.update().where(users.c.id == user["id"]).values(last_active_at=now))
         return user
 
     def consented(user: dict = Depends(device_user)) -> dict:
@@ -184,12 +200,23 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
 
     # --- Check anything -------------------------------------------------------------------------
     @app.post("/v1/check")
-    def check(body: CheckIn, user=Depends(consented)):
-        return flows.check_text(body.text, user["lang"])
+    def check(body: CheckIn, user=Depends(consented), c=Depends(conn)):
+        return flows.counted(c, flows.check_text(body.text, user["lang"]), "app", int(time.time()))
 
     @app.post("/v1/check/image")
-    async def check_image(request: Request, user=Depends(consented)):
-        return flows.check_image(await request.body(), settings, user["lang"])
+    async def check_image(request: Request, user=Depends(consented), c=Depends(conn)):
+        return flows.counted(c, flows.check_image(await request.body(), settings, user["lang"]), "app", int(time.time()))
+
+    @app.post("/v1/feedback")
+    def feedback(body: FeedbackIn, user=Depends(consented), c=Depends(conn)):
+        flows.save_feedback(c, user, body.verdict, body.right, body.reason_codes, body.note, int(time.time()))
+        return {"ok": True}
+
+    @app.post("/v1/status")
+    def status(body: StatusIn, user=Depends(device_user), c=Depends(conn)):
+        """Once a day from the app: which optional protections are on (pilot metrics, no content)."""
+        flows.save_status(c, user, body.auto_protect, body.call_warnings, body.payment_warnings, int(time.time()))
+        return {"ok": True}
 
     # --- family and Kin Verify ------------------------------------------------------------------
     @app.get("/v1/family")

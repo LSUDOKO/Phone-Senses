@@ -19,9 +19,10 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient                                   # noqa: E402
 from sqlalchemy import select, text                                         # noqa: E402
 
-from backend import auth, flows, main                                       # noqa: E402
+from backend import auth, flows, main, metrics                              # noqa: E402
 from backend.config import ConfigError, Settings                            # noqa: E402
 from backend.db import family, metadata, users, verifications               # noqa: E402
+from backend.db import feedback as db_feedback, metrics_daily as db_metrics  # noqa: E402
 from backend.otp import DevOtpProvider                                      # noqa: E402
 from backend.whatsapp import MockTransport                                  # noqa: E402
 
@@ -103,7 +104,7 @@ def to(sent, number):
     dict(env="prod"),                                                   # dev OTP and mock WhatsApp in prod
     dict(env="prod", otp_provider="msg91"),                             # mock WhatsApp in prod
     dict(whatsapp_transport="cloud"),                                   # cloud without credentials
-    dict(env="staging"),
+    dict(env="qa"),
     dict(retention_hours=0),
 ])
 def test_unsafe_settings_refuse_to_start(bad):
@@ -392,7 +393,7 @@ def test_delete_my_data(env):
     assert env.call("GET", "/v1/family").status_code == 401                    # the device is gone too
     with env.db() as c:
         for table in metadata.sorted_tables:
-            if table.name not in ("seen_messages",):
+            if table.name not in ("seen_messages", "metrics_daily"):    # anonymous counts are kept
                 assert c.execute(select(table)).first() is None, table.name
 
 
@@ -469,3 +470,90 @@ def test_dev_outbox_exists_only_in_dev_with_the_mock(env, tmp_path):
     cloud = Settings(server_key="k" * 40, database_url=f"sqlite:///{tmp_path}/c.db", whatsapp_transport="cloud",
                      whatsapp_token="t", whatsapp_phone_number_id="1", whatsapp_app_secret="s", whatsapp_verify_token="v")
     assert TestClient(main.create_app(cloud)).get("/dev/whatsapp/outbox").status_code == 404
+
+
+# --- pilot: feedback, status, metrics, staging ---------------------------------------------------
+
+def test_feedback_is_short_lived_and_counted(env):
+    env.sign_in()
+    res = env.call("POST", "/v1/check", {"text": SCAM}).json()
+    assert res["reason_codes"] and "look_alike_or_risky_link" in res["reason_codes"]
+    assert env.call("POST", "/v1/feedback", {"verdict": "danger", "right": False, "reason_codes": res["reason_codes"],
+                                             "note": "It was really my bank"}).json() == {"ok": True}
+    assert env.call("POST", "/v1/feedback", {"verdict": "maybe", "right": True}).status_code == 400
+    assert env.call("POST", "/v1/feedback", {"verdict": "safe", "right": True, "note": "x" * 501}).status_code == 422
+    with env.db() as c:
+        row = c.execute(select(db_feedback)).mappings().one()
+        assert row["note"] == "It was really my bank" and "BLOCKED" not in json.dumps(dict(row))
+        c.execute(db_feedback.update().values(created_at=int(time.time()) - 25 * 3600))
+    env.app.state.purge_now()
+    with env.db() as c:
+        assert c.execute(select(db_feedback)).first() is None                  # gone after RETENTION_HOURS
+        out = metrics.report(c)
+    assert out["false_alarms_reported"] == 1 and out["scams_flagged"] == 1
+    assert out["reasons_marked_wrong"]["look_alike_or_risky_link"] == 1
+    assert out["feedback"] == {"danger:wrong": 1}
+
+
+def test_metrics_count_without_content(env):
+    member = joined_son(env)
+    env.call("POST", "/v1/check", {"text": "Dinner at 8?"})
+    env.whatsapp(STRANGER, "hi"); env.whatsapp(STRANGER, "AGREE"); env.whatsapp(STRANGER, SCAM)
+    env.call("POST", "/v1/verify", {"member_id": member})
+    env.whatsapp(SON, payload=env.wa.outbox[-1]["buttons"][1])                   # denied
+    env.call("POST", "/v1/verify", {"member_id": member})                         # never answered
+    with env.db() as c:
+        c.execute(verifications.update().where(verifications.c.state == "pending")
+                  .values(started_at=int(time.time()) - 25 * 3600))
+    env.app.state.purge_now()
+    assert env.call("POST", "/v1/status", {"auto_protect": True, "call_warnings": True}).json() == {"ok": True}
+    with env.db() as c:
+        out = metrics.report(c)
+        dump = json.dumps([[list(map(str, r)) for r in c.execute(select(t))] for t in (db_metrics,)])
+    assert out["checks"]["safe"] == 1 and out["checks"]["danger"] == 1
+    assert out["checks_by_channel"] == {"app": 1, "bot": 1}
+    assert out["kin_verify"] == {"started": 2, "confirmed": 0, "denied": 1, "no_answer": 1}
+    assert out["people"]["auto_protect_on"] == 1 and out["people"]["payment_warnings_on"] == 0
+    assert out["people"]["active_last_7_days"] >= 1
+    assert "+91" not in dump and "BLOCKED" not in dump and "Raju" not in dump   # counters carry no content
+
+
+def test_retention_definition(env):
+    env.sign_in()
+    now = int(time.time())
+    with env.db() as c:
+        c.execute(users.update().values(created_at=now - 40 * 86400, last_active_at=now - 35 * 86400))   # 5 days only
+        out = metrics.report(c, now=now)
+    assert out["retention_7d"] == {"eligible": 1, "retained": 0, "rate": 0.0}
+    with env.db() as c:
+        c.execute(users.update().values(last_active_at=now))
+        out = metrics.report(c, now=now)
+    assert out["retention_7d"]["retained"] == 1 and out["retention_30d"]["retained"] == 1
+
+
+def test_delete_my_data_removes_feedback_and_status(env):
+    env.sign_in()
+    env.call("POST", "/v1/feedback", {"verdict": "safe", "right": True, "note": "fine"})
+    env.call("POST", "/v1/status", {"auto_protect": True})
+    env.call("DELETE", "/v1/me")
+    with env.db() as c:
+        assert c.execute(select(db_feedback)).first() is None and c.execute(select(users)).first() is None
+        assert metrics.report(c)["feedback"] == {"safe:right": 1}                  # anonymous counts remain
+
+
+def test_staging_hides_codes_and_uses_private_files(tmp_path):
+    otp_file, wa_file = tmp_path / "sms.jsonl", tmp_path / "wa.jsonl"
+    s = Settings(env="staging", server_key="k" * 40, database_url=f"sqlite:///{tmp_path}/s.db", otp_provider="file",
+                 otp_file=str(otp_file), whatsapp_mock_file=str(wa_file), whatsapp_app_secret="app-secret",
+                 android_app_hash="AbCdEfGhIjK")
+    client = TestClient(main.create_app(s))
+    out = client.post("/v1/auth/start", json={"phone": ME}).json()
+    assert "dev_code" not in out                                               # never in a response outside dev
+    line = json.loads(otp_file.read_text().splitlines()[-1])
+    assert line["to"] == ME and line["text"].endswith("AbCdEfGhIjK")
+    assert oct(otp_file.stat().st_mode & 0o777) == "0o600"
+    assert client.get("/docs").status_code == 404 and client.get("/dev/whatsapp/outbox").status_code == 404
+    with pytest.raises(ConfigError):
+        Settings(env="prod", server_key="k" * 40, otp_provider="file", otp_file="x").checked()
+    with pytest.raises(ConfigError):
+        Settings(env="staging", server_key="k" * 40, otp_provider="file").checked()

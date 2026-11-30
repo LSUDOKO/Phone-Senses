@@ -120,6 +120,10 @@ class AppTest {
         tap("Check")
         waitFor("This looks like a scam.")
         compose.onNodeWithTag("card-danger").assertIsDisplayed()
+        tap("No, wrong")                                         // "Was this right?" with a short note
+        compose.onNodeWithTag("fb_note").performTextInput("It was really my bank")
+        tap("Send")
+        waitFor("Thank you. This helps us get better.")
         tap("← Back")
 
         // Family: the invite, then the son accepts on WhatsApp.
