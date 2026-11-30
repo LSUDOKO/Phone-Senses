@@ -13,7 +13,6 @@ import ipaddress
 import json
 import logging
 import re
-import secrets
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -958,7 +957,6 @@ def phone_scam_guard(args: dict) -> dict:
 # Verify, mark, recover, shield score
 
 
-VERIFY_LETTERS = "ACDEFHJKMNPRTWXY"   # letters only, so OTP masking never hides the code
 VERIFY_MINUTES = 30
 
 
@@ -983,7 +981,7 @@ def phone_verify(args: dict) -> dict:
                     if matches else "No saved contact matches. A check only works through a number saved "
                                     "before, never through the number that is calling.")}
     contact = matches[0]
-    code = "".join(secrets.choice(VERIFY_LETTERS) for _ in range(4))
+    code = verify.new_code()
     client.get_client().post("/v1/sms/send", {"to": contact["number"], "text": verify_text(code)})
     vid = storage.add_verification(contact["number"], contact["name"], code)
     return _ok(id=vid, sent_to=contact["name"], status="pending", colour="amber",
