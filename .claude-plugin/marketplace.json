@@ -1,0 +1,15 @@
+{
+  "name": "phone-senses",
+  "owner": { "name": "Arpit Singh", "url": "https://github.com/LSUDOKO" },
+  "metadata": { "description": "Phone Senses: your own Android phone's senses for Claude, through Termux:API." },
+  "plugins": [
+    {
+      "name": "phone-senses",
+      "source": "./",
+      "description": "Notifications, SMS, UPI money, bills, a live scam tripwire and find my phone from your own Android phone. Sending asks you first.",
+      "version": "0.2.0",
+      "category": "productivity",
+      "homepage": "https://phone-senses.pages.dev"
+    }
+  ]
+}
