@@ -37,6 +37,30 @@ TRAI DLT platform (Jio, Airtel, Vi, BSNL, …). No provider will deliver an unre
 
 WhatsApp templates need Meta's approval too: see `docs/WHATSAPP_TEMPLATES.md`.
 
+## Pilot sign-in: invite codes (and optional Google)
+
+SMS needs DLT registration and a paid provider, so the free pilot signs people in with **single-use invite
+codes**. The owner creates them (`python -m backend.invites create --count 5 --label "Sharma family"`) and gives
+each to one organiser, who types it on the parent's phone. **Google sign-in** is optional (`SIGN_IN=invite,google`).
+**SMS codes** stay behind the `OtpProvider` interface for later (`SIGN_IN` including `sms`).
+
+`ENV=prod` starts in this mode, with `SIGN_IN=invite`, `OTP_PROVIDER=none` and `WHATSAPP_TRANSPORT=off`. While
+WhatsApp is off, family invites and Kin Verify answer with a clear "not switched on yet" message, and the
+webhook returns 503.
+
+**Why this is safe:**
+
+| Concern | Answer |
+|---|---|
+| Guessing a code | 12 characters from 21 unambiguous ones: 21^12, about 2^52.7. Failed attempts are throttled: 10 per client and 200 overall per 15 minutes. At that rate a guess has no realistic chance before the code expires. |
+| A stolen database | Codes are stored only as HMAC-SHA256 keyed with `SERVER_KEY`, so the table alone can't be used to test guesses offline. |
+| Reusing a code | Single use. Claiming is one conditional `UPDATE … WHERE used_at IS NULL`, and if a parallel request won the race, the new account is rolled back. Used, expired and unknown codes all get the same 401, so an attacker can't tell them apart. |
+| A leaked code | It only creates a **new, empty** account. It can't open anyone's data, because codes are never linked to an existing account. The owner can revoke unused codes (`invites revoke ID`). |
+| Pretending to be someone's phone number | Invite and Google accounts have **no phone number** (`users.phone` is NULL). They can never merge with an identity that WhatsApp verified, which is how the bot recognises people. Family members still prove their own number by sending JOIN from it. |
+| Google tokens | The RS256 signature is checked against Google's published keys, with audience = our web client ID, issuer = Google, and expiry. Only Google's stable account id (`sub`) is kept, never the email address. |
+| After sign-in | Exactly as before: a per-device HMAC secret derived from `SERVER_KEY`, signed requests, a nonce cache, and consent before first use. Because there's no phone number, the name the family uses is required at consent: Kin Verify shows it. |
+| Known limits | Throttling is in memory, per process (Render free runs one). A lost phone means a new invite code; the old account stays until the owner deletes it or it's left unused. |
+
 ## What it does
 
 | Flow | App API (signed) | WhatsApp bot |

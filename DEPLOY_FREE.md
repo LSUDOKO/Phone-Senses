@@ -70,24 +70,35 @@ have the backend until the PR is approved and merged. Choose one:
    should list `users`, `family`, `verifications`, `feedback`, `metrics_daily`, `alembic_version` and the
    others.
 
-## Step 4. From dry run to pilot (later, when SMS and WhatsApp are ready)
+## Step 4. Pilot mode: invite codes (and what to switch on later)
 
-The Blueprint starts in **`ENV=staging`**, with sign-in codes neither sent nor shown and WhatsApp mocked. It
-proves the infrastructure, but nobody can sign in yet. When the SMS provider (after DLT) and the WhatsApp
-Cloud API are ready, in the service's **Environment**:
+The Blueprint starts **production in pilot mode**:
+- **`SIGN_IN=invite`:** families sign in with single-use codes you create. There's no SMS, so no DLT is
+  needed yet.
+- **`WHATSAPP_TRANSPORT=off`:** until Meta approves the templates, the app's "My family" and "Is it really
+  them?" answer "not switched on yet". Check a message, Pause, Recover and the call warnings all work.
 
-| Variable | Value |
+**Create invite codes, from your own computer,** using the two values from your password manager:
+```bash
+export DATABASE_URL='<Neon direct string>' SERVER_KEY='<Render SERVER_KEY>'
+uv run --extra backend --extra postgres python -m backend.invites create --count 1 --label "Sharma family"
+uv run --extra backend --extra postgres python -m backend.invites list          # used / unused / expired, never the codes
+uv run --extra backend --extra postgres python -m backend.invites revoke 7      # stop an unused code
+```
+- Each code is shown **once**, valid **72 hours** (`--hours` to change), **single use**.
+- Give it to one organiser privately, then delete your copy of the message.
+- A lost phone needs a new code.
+
+**Later, in the service's Environment:**
+
+| To switch on | Set |
 |---|---|
-| `ENV` | `prod` |
-| `OTP_PROVIDER` | the provider's name, once its adapter exists in `backend/otp.py` (MSG91 or Firebase; not built yet) |
-| `ANDROID_APP_HASH` | the app's SMS Retriever hash for the **Play-signed** app (it changes with the signing key: read it from a debug log of a Play-signed build, or compute it from Play's app-signing certificate) |
-| `WHATSAPP_TRANSPORT` | `cloud` |
-| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | from Meta's WhatsApp dashboard |
-| `WHATSAPP_BOT_NUMBER` | the bot's number, digits only, for example `919000000000` |
+| **Google sign-in** (optional) | `SIGN_IN=invite,google` and `GOOGLE_CLIENT_IDS=<the web client ID>`. Create the OAuth client in Google Cloud Console (an "Android" client with the app's package and signing-certificate SHA-1, plus a "Web application" client whose ID goes here). Build the app with `-Pphonesenses.googleWebClientId=<the same web client ID>`. |
+| **WhatsApp** (family invites, Kin Verify, the bot) | `WHATSAPP_TRANSPORT=cloud`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_BOT_NUMBER` (digits only). In Meta's dashboard set the webhook to `https://<your-service>.onrender.com/webhook/whatsapp` with the same verify token. This needs approved templates and a payment method with Meta; see `docs/WHATSAPP_COSTS.md`. |
+| **SMS sign-in** (after DLT) | Add `sms` to `SIGN_IN`, `OTP_PROVIDER=<provider>` (its adapter in `backend/otp.py` isn't built yet), and `ANDROID_APP_HASH` for the **Play-signed** app. |
 
-In `ENV=prod` the backend **refuses to start** if any of these is missing or still a test value; that's
-deliberate. In Meta's dashboard, set the webhook URL to `https://<your-service>.onrender.com/webhook/whatsapp`
-with the same verify token.
+In `ENV=prod` the backend **refuses to start** if a switched-on feature is missing a value or still uses a test
+stand-in. That's deliberate.
 
 The Android release build gets the address at build time:
 `./gradlew :app:bundleRelease -Pphonesenses.backendUrl=https://<your-service>.onrender.com`.
