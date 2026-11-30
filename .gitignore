@@ -20,3 +20,5 @@ demo/film/.fonts/
 dist/
 build/
 *.egg-info/
+.coverage
+uv.lock
