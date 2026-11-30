@@ -367,6 +367,7 @@ private fun CheckScreen(lang: String, store: Store, api: Api, speaker: Speaker, 
     }
     fun checkText(body: String) = go { show(api.post("/v1/check", JSONObject().put("text", body))) }
     fun checkImage(uri: Uri) = go {
+        text = ""                                 // the result is about the picture, not an older message
         // On the phone; only the text goes to the server. A picture we may not open or cannot read is "unreadable".
         val read = runCatching { Ocr.read(context, uri) }.getOrDefault("")
         if (read.isBlank()) show(JSONObject().put("verdict", "unsure").put("headline", t("unreadable"))

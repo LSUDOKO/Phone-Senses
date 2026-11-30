@@ -4,29 +4,38 @@ Things that can't be checked from the code or the emulator, or that need a decis
 each with **who checked it and when**. "Pilot" items must be done before the first family (Play internal
 testing); the rest before a public release.
 
-Last updated: 30 November 2026.
+Last updated: 1 December 2026.
 
 ## 1. The release build, end to end over HTTPS (pilot)
 
-The R8-shrunk release build has only been smoke-tested on the emulator: it starts, shows Hindi, and handles
-an unreachable server without crashing. Each item below needs the release build talking to a backend over
-real HTTPS. **Status: not done.** It is waiting for the staging choice (Cloudflare Tunnel or a small hosted
-instance; see the latest status report). The backend's `ENV=staging` mode, with its `file` OTP and
-mock-WhatsApp stand-ins, is ready for it.
+**Done on 30 November 2026** (Claude, with the owner running the tunnel):
+- **Build:** the R8-shrunk, non-debuggable release build on the API 35 emulator.
+- **Backend:** the staging backend (`ENV=staging`, migrations at `0001`) on the owner's computer.
+- **Connection:** reached over **real HTTPS** through a Cloudflare quick tunnel; the certificate verified, and
+  plain http is refused by release builds.
+- **Result:** 0 crashes in `adb logcat -b crash` for the whole run.
 
-- [ ] Staging backend reachable over HTTPS with a valid public certificate.
-- [ ] **Sign-in:** the code arrives as a real SMS (on the emulator, through the staging SMS stand-in and
-      `adb emu sms send`) and **SMS Retriever fills it in** in the release build.
-- [ ] **Keystore signing:** after sign-in, signed requests succeed (backend log `200` on `/v1/consent`,
-      `/v1/check`…), and a request with a broken signature is refused.
-- [ ] **On-device OCR:** "Check a screenshot" with `tests/fixtures/screenshots/hi_bijli_scam.png` gives caution
-      and "threatens to cut your electricity", and the backend log shows only `/v1/check`, no image upload.
-- [ ] **Check anything:** text shared from another app gives a red result; "Was this right?" is sent.
-- [ ] **Kin Verify:** invite → JOIN → "Is it really them?" → amber, then red after "No, it's not me". Green after
-      "Yes, it's me".
-- [ ] **Pause:** an unknown call → the warning → the Pause screen with "Call <family>". (The payment-app
-      trigger can't be tested in a release build on the emulator, which has no UPI app; see section 3.)
-- [ ] R8 hasn't stripped anything needed: no crash in any of the above. Read `adb logcat -b crash`.
+- [x] Staging backend reachable over HTTPS with a valid public certificate. An unsigned request through the
+      tunnel got `401`, and `/docs` got `404`.
+- [x] **Sign-in:** the code was delivered as a real SMS (staging SMS stand-in → `adb emu sms send`), and **SMS
+      Retriever filled it in** in the release build. It matched the backend's code, and no code ever appeared
+      in an API response.
+- [x] **Keystore signing:** after sign-in, `/v1/consent`, `/v1/check`, `/v1/feedback`, `/v1/status` and
+      `/v1/family` all returned `200`. A request with the right device id and a forged signature returned
+      `401`.
+- [x] **On-device OCR:** "Check a screenshot" with `hi_bijli_scam.png` gave caution and "Threatens to cut your
+      electricity". The staging log shows only `POST /v1/check`, with **0** `/v1/check/image` uploads.
+- [x] **Check anything:** text shared from another app gave red, "This looks like a scam". "Was this right?
+      No" with a note was stored as the verdict, reason codes and note only.
+- [x] **Kin Verify:** invite → the son's JOIN through the tunnel's webhook (the bot confirmed it to him) →
+      amber "Not confirmed yet…" → green after "Yes, it's me" → on a new check, red after "No, it's not me".
+- [x] **Pause:** an unknown call raised a heads-up warning; tapping it opened "Wait a moment before you pay",
+      "A number that isn't in your contacts…", **Call Raju**, and "I'm sure. Continue".
+- [x] R8 stripped nothing needed: no crash anywhere above.
+- [ ] Still open: **the payment-app trigger** in a release build. The emulator has no UPI app, and the Chrome
+      stand-in exists only in debug builds. It's covered by the real-phone test (section 3).
+- [ ] **Repeat on Render** once it's deployed (`DEPLOY_FREE.md`). The tunnel test used the same code, but not
+      Render, Neon or the Docker image.
 
 ## 2. People (pilot)
 
