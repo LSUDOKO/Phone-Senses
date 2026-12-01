@@ -1,0 +1,5 @@
+<!-- Phone Senses mark (brand/mark.svg): a phone frame built from blocks; its corner breaks off as a sensing pixel. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M12,4h10v56h-10z M12,4h22v10h-22z M12,50h38v10h-38z M40,24h10v36h-10z M42,4h10v10h-10z M56,0h6v6h-6z" android:fillColor="#FFFFFFFF" />
+</vector>

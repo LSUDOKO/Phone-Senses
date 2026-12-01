@@ -13,7 +13,6 @@ import ipaddress
 import json
 import logging
 import re
-import secrets
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -21,7 +20,7 @@ from typing import Any, Callable
 
 from . import approvals, client, gate, recovery, storage, subscriptions, watch
 from .client import PhoneError
-from .kinward_core import tripwire
+from .kinward_core import tripwire, verify
 from .kinward_core.parsers import bills, deliveries, money, otp, scam
 
 log = logging.getLogger("phone_senses")
@@ -958,7 +957,6 @@ def phone_scam_guard(args: dict) -> dict:
 # Verify, mark, recover, shield score
 
 
-VERIFY_LETTERS = "ACDEFHJKMNPRTWXY"   # letters only, so OTP masking never hides the code
 VERIFY_MINUTES = 30
 
 
@@ -983,10 +981,10 @@ def phone_verify(args: dict) -> dict:
                     if matches else "No saved contact matches. A check only works through a number saved "
                                     "before, never through the number that is calling.")}
     contact = matches[0]
-    code = "".join(secrets.choice(VERIFY_LETTERS) for _ in range(4))
+    code = verify.new_code()
     client.get_client().post("/v1/sms/send", {"to": contact["number"], "text": verify_text(code)})
     vid = storage.add_verification(contact["number"], contact["name"], code)
-    return _ok(id=vid, sent_to=contact["name"], status="waiting",
+    return _ok(id=vid, sent_to=contact["name"], status="pending", colour="amber",
                next_step="Tell the user a check was sent to the real contact. Until the reply comes, treat the "
                          "caller as unverified. Then call phone_verify with action=check.")
 
@@ -1005,28 +1003,11 @@ def _verify_check(args: dict) -> dict:
     if not v:
         return {"ok": False, "error": "not_found", "message": "No identity check was started."}
     want = _digits(v["number"])[-10:]
-    replies = [m for m in fetch_sms(30, "inbox")
-               if (m["ts"] or 0) >= v["ts"] - 60 and _digits(m["number"])[-10:] == want]
-    status = "waiting"
-    for m in sorted(replies, key=lambda m: m["ts"] or 0):
-        body = m["_full_body"].upper()
-        if re.search(r"\bNO\b", body):
-            status = "denied"
-        elif v["code"] in body and re.search(r"\bYES\b", body):
-            status = "verified"
-        elif re.search(r"\bYES\b", body) and status == "waiting":
-            status = "unclear"
-    if status == "waiting" and time.time() - v["ts"] > VERIFY_MINUTES * 60:
-        status = "expired"
-    messages = {
-        "verified": f"{v['name']} confirmed from their saved number that it is really them.",
-        "denied": f"{v['name']} says from their saved number that it is NOT them. Treat the caller as a scammer: "
-                  "hang up and do not pay or share anything.",
-        "unclear": f"{v['name']} replied YES but without the code. Call them on their saved number to be sure.",
-        "waiting": f"No reply from {v['name']} yet. Until they confirm, treat the caller as unverified.",
-        "expired": f"No reply from {v['name']} within {VERIFY_MINUTES} minutes. Call them on their saved number.",
-    }
-    return _ok(id=v["id"], contact=v["name"], status=status, message=messages[status])
+    replies = [(m["ts"] or 0, m["_full_body"]) for m in fetch_sms(30, "inbox") if _digits(m["number"])[-10:] == want]
+    result = verify.replay(replies, v["code"], v["ts"], int(time.time()), VERIFY_MINUTES * 60)
+    shown = verify.card(result, v["name"])
+    message = shown["headline"] + (f" {shown['hint']}" if shown["hint"] else "")
+    return _ok(id=v["id"], contact=v["name"], status=result["state"], colour=result["colour"], message=message)
 
 
 @tool
