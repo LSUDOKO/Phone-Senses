@@ -6,8 +6,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-Everything below comes after the 0.2.0 release (the Chinese scam rules). It was developed on the
-`kinward-foundation` branch and will ship as the next release.
+Everything below comes after the 0.2.0 release (the Chinese scam rules). It will ship as the next
+release.
 
 Phone Senses moves from warning to protecting: it checks who is really calling, brings in a trusted
 person before a risky payment, and helps recover money when it has left.

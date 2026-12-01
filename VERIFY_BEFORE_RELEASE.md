@@ -138,7 +138,7 @@ Once confirmed, move it to `PAYMENT_APPS`, and add any big bank app that's missi
 
 - [ ] `hermes plugins doctor plugin --ci` passes.
 - [ ] `hermes plugins validate plugin --install-deps` passes, with warnings reviewed.
-- [ ] The owner approves the PR `kinward-foundation` → `main`.
+- [ ] The owner approves the PRs into `main`.
 - [ ] After merging: the catalog entry's commit sha is updated before any catalog PR.
 
 ## 7. Builds (public release)
