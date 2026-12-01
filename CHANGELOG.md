@@ -6,15 +6,30 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+Everything below comes after the 0.2.0 release (the Chinese scam rules). It will ship as the next
+release.
+
 Phone Senses moves from warning to protecting: it checks who is really calling, brings in a trusted
 person before a risky payment, and helps recover money when it has left.
 
 ### Added
+- **Android app** (`android/`): Kotlin/Compose, English and Hindi.
+  - Features: SMS Retriever sign-in, Check anything with on-device ML Kit OCR, Kin Verify, family invites, Pause, Recover, read aloud.
+  - Calls: call-screening warnings, a time-boxed payment-app watch, and an optional "Protect me automatically after calls" notification listener.
+  - Device key in Android Keystore. R8 release bundle, about 7.4 MB per phone.
+  - Phone Senses logo and theme.
+- **Docs:** a README for everyone first (the plugin guide moved to `docs/hermes-plugin.md`), `docs/AGENT_LAYER.md` (design), `VERIFY_BEFORE_RELEASE.md`, `android/PLAY_POLICY_NOTES.md`.
+- **Backend** (`backend/`, FastAPI): the server for the Android app and a WhatsApp bot.
+  - Flows: Check anything (text, links, screenshots through Tesseract), family invite with opt-in, Kin Verify, Recover (India), delete-my-data.
+  - Security: SMS-code sign-in behind an `OtpProvider` interface (dev provider for now), HMAC-signed app requests, and a signed WhatsApp webhook; both fail closed.
+  - Privacy: server processing is disclosed before first use; data is kept 24 hours by default; no message text is stored.
+  - Mock WhatsApp transport for dev and tests. SQLite in dev, Postgres in prod.
+  - Template wording for Meta approval in `docs/WHATSAPP_TEMPLATES.md`.
 - **`kinward_core`** (`plugin/kinward_core/`): the parsers and the tripwire, plus typed decisions
   (`verdict` safe / caution / danger / unsure, `reasons`, `confidence`, `suggested_action`), the cascade
   rule (act when confident, escalate when unsure), "Check anything" for text, Pause rules before a
   payment, and every user-facing sentence in English and Hindi (`templates/`). Standard library only;
-  the root `pyproject.toml` packages it on its own for the backend.
+  the backend loads it from its place in the plugin tree (`backend/__init__.py`).
 - **Decision engine** in the scam tripwire: an explainable score gives `p_scam`, a level with an honest
   **watch** state (unsure, keep watching, no alarm), the coercion level, the amount at risk and an
   **action**: stay quiet, keep watching, verify first, trusted pause or recover.

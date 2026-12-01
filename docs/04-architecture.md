@@ -34,7 +34,7 @@ phone-senses/                    # repo root = plugin root
 ├── client.py                    # HTTP client to the helper: signing, timeouts, errors
 ├── approvals.py                 # pre_tool_call hook logic
 ├── kinward_core/                # decision engine: pure, stdlib only, relative imports only; also
-│   │                            # packaged on its own by the root pyproject.toml for the backend
+│   │                            # loaded by the backend from here (backend/__init__.py)
 │   ├── decision.py              # Decision {verdict, reasons, confidence, suggested_action}, cascade, check_text
 │   ├── verify.py                # Kin Verify state machine and colour rules
 │   ├── pause.py                 # Pause rules before a payment
