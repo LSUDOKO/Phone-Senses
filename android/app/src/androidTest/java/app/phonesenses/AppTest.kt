@@ -98,15 +98,14 @@ class AppTest {
     fun onboardingCheckAnythingAndKinVerify() {
         assumeTrue("needs the dev backend and -Pphonesenses.webhookSecret", secret.isNotEmpty() &&
             runCatching { http("GET", "/health").contains("ok") }.getOrDefault(false))
-        val me = "9" + (100_000_000 + Random.nextInt(800_000_000))
         val son = "9" + (100_000_000 + Random.nextInt(800_000_000))
         launch()
 
-        // Onboarding: language, number, code (the dev code is filled in), disclosure, name.
+        // Onboarding as pilot families do it: language, invite code, disclosure, name.
+        val invite = JSONObject(http("POST", "/dev/invites")).getString("code")
         tap("English")
-        compose.onNodeWithTag("phone").performTextInput(me)
-        tap("Send code")
-        waitFor("Test code")
+        waitFor("Invite code")
+        compose.onNodeWithTag("invite").performTextInput(invite.lowercase())
         tap("Continue")
         waitFor("Screenshots are read on your phone")
         compose.onNodeWithTag("name").performTextInput("Mummy")
@@ -120,6 +119,10 @@ class AppTest {
         tap("Check")
         waitFor("This looks like a scam.")
         compose.onNodeWithTag("card-danger").assertIsDisplayed()
+        tap("No, wrong")                                         // "Was this right?" with a short note
+        compose.onNodeWithTag("fb_note").performTextInput("It was really my bank")
+        tap("Send")
+        waitFor("Thank you. This helps us get better.")
         tap("← Back")
 
         // Family: the invite, then the son accepts on WhatsApp.
