@@ -27,6 +27,7 @@ Verify, Family and Recover need none of them.
 | Call-screening role (`RoleManager.ROLE_CALL_SCREENING`, asked in Settings) | An offline warning when a number not in contacts calls. The call is **never** blocked, rejected or silenced | No call warnings |
 | Usage access (`PACKAGE_USAGE_STATS`, special access the user turns on in Settings) | Only during a watch window: noticing that a payment app came to the front | No payment-app warning |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | The time-boxed watch window (below) | n/a (needs usage access first) |
+| Notification access (`NotificationListenerService`, `BIND_NOTIFICATION_LISTENER_SERVICE`; special access the user turns on) | Optional **"Protect me automatically after calls"**, off by default (below) | Tap-to-start: the call warning's button, or opening the app, starts the watch |
 
 ## The foreground service: type `specialUse`
 
@@ -61,9 +62,47 @@ always on:
 **Demo video for review:** a call from an unknown number → the warning with its button → tap it → open a
 payment app → the heads-up warning → the Pause screen. The emulator steps are in `android/README.md`.
 
+## Notification access: "Protect me automatically after calls"
+
+- **Off by default.** It is offered in two places:
+  - in Settings,
+  - on the Family screen, right after the invite is made. That's when a family organiser is usually
+    setting up a parent's phone.
+- **When turned on:** it opens Android's own notification-access page for Phone Senses ("Phone Senses:
+  protect me after calls").
+- **What it does with access:**
+  - It starts the watch window automatically after a call from a number not in contacts (SIM calls,
+    through the call screening).
+  - It notices incoming WhatsApp, Telegram, Signal, Zoom, Meet, Teams, imo, Viber and Skype calls from
+    unsaved numbers. Those apps show a saved contact's name and an unsaved caller's number.
+  - The watch runs inside the listener, which Android keeps connected, so no background service start is
+    needed. The visible "looking out for payment apps" note is still shown.
+- **What it reads:** only notifications whose category is `call` or `missed_call`, and from those only the
+  package name and the title. For every other notification, messages included, the code returns before
+  reading anything. Nothing is stored or sent.
+- **If refused or turned off later:** no errors. The app goes back to tap-to-start. It asks Android
+  whether access is granted right now (`isNotificationListenerAccessGranted`), because on API 35 a revoked
+  listener was not always told it was disconnected.
+- **Tested on the emulator (API 35):**
+  - With access, the app in the background (launcher on top, no foreground service), an unknown call
+    started the watch: `call warning; watch: listener`. Opening a payment-app stand-in then showed the
+    heads-up warning.
+  - With access revoked: `call warning; watch: tap`, the warning carried its button, and there were 0
+    crashes.
+  - Full log in `AUTO_PROTECT_EVIDENCE.txt`.
+
+**Draft for the Play Console (permissions declaration / store listing):**
+
+> Phone Senses can optionally "protect you automatically after calls". If you turn this on, Phone Senses uses notification access only to notice incoming calls from numbers that are not saved in your contacts, including calls in WhatsApp and other calling apps. After such a call it watches for payment apps for 15 to 60 minutes (your choice) and shows a warning before you pay, so you can pause and call family first. It reads only call notifications (the caller's number or name shown in them), never message notifications, and it does not store or send anything. It is off by default, and you can turn it off at any time in Phone Senses or in Android settings; the app keeps working without it.
+
+**Unverified:** whether WhatsApp and the other apps label their call notifications with the `call` or
+`missed_call` category on real phones. If one doesn't, its calls are not noticed (no false warnings).
+This is listed in `VERIFY_BEFORE_RELEASE.md`.
+
 ## Other Play forms to fill in
 
-- **Data safety:**
+- **Data safety:** declare notification access as on-device only; nothing from it is collected.
+- **Data safety, the rest:**
   - Collected: phone number, the user's optional name, family members' names and numbers (needed for Kin
     Verify).
   - Shared: Meta (WhatsApp) receives family members' numbers when a Kin Verify question is sent.

@@ -10,6 +10,8 @@ val backendUrl = providers.gradleProperty("phonesenses.backendUrl").getOrElse("h
 val webhookSecret = providers.gradleProperty("phonesenses.webhookSecret").getOrElse("")
 // Only for testing the payment-app warning on an emulator without a UPI app (e.g. com.android.chrome). Empty by default.
 val testPaymentApp = providers.gradleProperty("phonesenses.testPaymentApp").getOrElse("")
+// Optional Google sign-in: the OAuth "Web application" client ID (DEPLOY_FREE.md step 4). Empty = no Google button.
+val googleWebClientId = providers.gradleProperty("phonesenses.googleWebClientId").getOrElse("")
 
 android {
     namespace = "app.phonesenses"
@@ -23,12 +25,15 @@ android {
         versionName = "0.1.0"
         buildConfigField("String", "BACKEND_URL", "\"$backendUrl\"")
         buildConfigField("String", "TEST_PAYMENT_APP", "\"$testPaymentApp\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["webhookSecret"] = webhookSecret
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true          // R8: shrink, optimise, obfuscate
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
@@ -59,6 +64,10 @@ dependencies {
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     // SMS Retriever: reads our sign-in SMS without the READ_SMS permission.
     implementation("com.google.android.gms:play-services-auth-api-phone:18.0.2")
+    // Optional Google sign-in (Credential Manager); unused unless a web client ID is configured.
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

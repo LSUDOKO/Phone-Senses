@@ -1,3 +1,10 @@
+# Shared by both images, each built from the repository root:
+#   Dockerfile          the mock phone helper (copies phone_helper/ only)
+#   backend/Dockerfile  the backend (copies pyproject.toml, plugin/kinward_core/ and backend/)
 *
 !phone_helper/
-phone_helper/__pycache__/
+!pyproject.toml
+!plugin/kinward_core/
+!backend/
+**/__pycache__/
+**/*.pyc

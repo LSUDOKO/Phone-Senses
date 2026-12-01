@@ -39,6 +39,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -87,18 +98,51 @@ private val TONES = mapOf(
     "safe" to Tone(Color(0xFFE8F5E9), Color(0xFF1B5E20), "✓"),
 )
 
+/** Brand tokens from brand/banner.svg. Electric blue is for actions only, never for a verdict, so it can't be
+ *  mistaken for "safe" or "danger". White on Electric is 7.4:1, Ink on Paper about 17:1 (WCAG AAA). */
+object Brand {
+    val Electric = Color(0xFF1F2BFF)
+    val Ink = Color(0xFF050507)
+    val Paper = Color(0xFFF1F1EE)
+    val Chrome = Brush.verticalGradient(0f to Color(0xFFFFFFFF), 0.48f to Color(0xFFE4E4E8),
+        0.52f to Color(0xFFA9A9B2), 1f to Color(0xFFD6D6DC))
+    // Archivo ExtraBold at 112% width, subset to "Phone Senses" (SIL Open Font License). The wordmark only:
+    // Archivo has no Devanagari, so every sentence uses the phone's own fonts.
+    val Wordmark = FontFamily(Font(R.font.archivo_wordmark))
+    private val BLOCKS = listOf(Rect(12f, 4f, 22f, 60f), Rect(12f, 4f, 34f, 14f), Rect(12f, 50f, 50f, 60f),
+        Rect(40f, 24f, 50f, 60f), Rect(42f, 4f, 52f, 14f), Rect(56f, 0f, 62f, 6f))
+
+    /** The mark (brand/mark.svg): a phone frame built from blocks; its corner breaks off as a sensing pixel. */
+    @Composable
+    fun Mark(size: Dp, brush: Brush = Chrome) = Canvas(Modifier.size(size)) {
+        val k = this.size.minDimension / 64f
+        BLOCKS.forEach { r -> drawRect(brush, Offset(r.left * k, r.top * k), Size(r.width * k, r.height * k)) }
+    }
+
+    /** The banner in miniature: chrome mark and wordmark on near-black with the electric-blue glow. */
+    @Composable
+    fun Header() = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Electric)
+        .background(Brush.radialGradient(0f to Ink, 0.55f to Ink.copy(alpha = 0.9f), 1f to Color.Transparent, radius = 620f))
+        .padding(horizontal = 20.dp, vertical = 28.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Mark(44.dp)
+        Text("Phone Senses", style = TextStyle(brush = Chrome, fontFamily = Wordmark, fontSize = 34.sp, letterSpacing = (-1).sp))
+    }
+}
+
 @Composable
 fun PhoneSensesTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = lightColorScheme(primary = Color(0xFF1B5E20), secondary = Color(0xFF37474F)),
+    colorScheme = lightColorScheme(primary = Brand.Electric, onPrimary = Color.White, secondary = Brand.Ink,
+        background = Brand.Paper, onBackground = Brand.Ink, surface = Brand.Paper, onSurface = Brand.Ink),
     typography = Big, content = content)
 
 @Composable
 private fun Page(title: String, onBack: (() -> Unit)?, lang: String, content: @Composable ColumnScope.() -> Unit) {
     if (onBack != null) BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding().imePadding()
+    Column(Modifier.fillMaxSize().background(Brand.Paper).safeDrawingPadding().imePadding()
         .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (onBack != null) TextButton(onClick = onBack) { Text("← " + Strings.t(lang, "back")) }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
+        if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.headlineMedium, color = Brand.Ink)
         content()
     }
 }
@@ -150,7 +194,7 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
     var lang by rememberSaveable { mutableStateOf(store.lang.ifEmpty { "en" }) }
     fun first() = when {
         store.lang.isEmpty() -> "lang"
-        store.deviceId == null -> "phone"
+        store.deviceId == null -> "signin"
         !store.consented -> "consent"
         else -> "home"
     }
@@ -177,8 +221,15 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
         try {
             block()
         } catch (e: ApiError) {
-            if (e.status == 401 && store.deviceId != null && screen != "code") { store.clear(); store.lang = lang; screen = "phone" }
-            error = e.body?.optString("message")?.takeIf { it.isNotEmpty() } ?: t(if (screen == "code") "error_code" else "error_network")
+            if (e.status == 401 && store.deviceId != null && screen !in setOf("code", "signin")) {
+                store.clear(); store.lang = lang; screen = "signin"
+            }
+            error = when {
+                e.status == 429 -> t("error_wait")
+                e.status == 401 && screen == "signin" -> t("error_invite")
+                e.status == 401 && screen == "code" -> t("error_code")
+                else -> e.body?.optString("message")?.takeIf { it.isNotEmpty() } ?: t("error_network")
+            }
         } catch (e: IOException) {
             error = t("error_network")
         } catch (e: Exception) {          // never crash in front of the person: say so calmly
@@ -192,10 +243,52 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
 
     PhoneSensesTheme {
         when (screen) {
-            "lang" -> Page("Phone Senses", null, lang) {
+            "lang" -> Page("", null, lang) {
+                Brand.Header()
                 Body("Choose your language / अपनी भाषा चुनें")
                 BigButton("English", { lang = "en"; store.lang = "en"; screen = first() })
                 BigButton("हिंदी", { lang = "hi"; store.lang = "hi"; screen = first() })
+            }
+
+            "signin" -> {
+                var methods by remember { mutableStateOf<Set<String>?>(null) }
+                var code by rememberSaveable { mutableStateOf("") }
+                fun signedIn(out: JSONObject) {
+                    store.deviceId = out.getString("device_id")
+                    store.saveDeviceSecret(out.getString("device_secret"))
+                    store.prefs.edit().putBoolean("name_needed", out.optBoolean("name_needed")).apply()
+                    screen = "consent"
+                }
+                LaunchedEffect(Unit) {
+                    go {
+                        val list = api.call("GET", "/v1/auth/methods", signed = false).getJSONArray("methods")
+                        methods = List(list.length()) { list.getString(it) }.toSet()
+                    }
+                }
+                Page(t("signin_title"), null, lang) {
+                    val m = methods
+                    if (m == null) {
+                        if (error != null) BigButton(t("try_again"), { screen = "lang"; screen = "signin" }, primary = false)
+                    } else {
+                        if ("invite" in m) {
+                            Body(t("invite_hint"))
+                            Field(code, { code = it.uppercase().take(20) }, t("invite_label"), tag = "invite")
+                            BigButton(t("continue"), {
+                                go { signedIn(api.call("POST", "/v1/auth/invite", JSONObject().put("code", code), signed = false)) }
+                            }, enabled = !busy && code.count { it.isLetterOrDigit() } >= 12)
+                        }
+                        if ("google" in m && GoogleSignIn.available) {
+                            BigButton(t("google_signin"), {
+                                go {
+                                    val token = GoogleSignIn.idToken(context)
+                                    signedIn(api.call("POST", "/v1/auth/google", JSONObject().put("id_token", token), signed = false))
+                                }
+                            }, primary = "invite" !in m, enabled = !busy)
+                        }
+                        if ("sms" in m) TextButton({ error = null; screen = "phone" }) { Text(t("phone_instead"), fontSize = 18.sp) }
+                    }
+                    error?.let { Body(it) }
+                }
             }
 
             "phone" -> {
@@ -226,8 +319,8 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
                             val out = api.call("POST", "/v1/auth/verify", JSONObject()
                                 .put("phone", store.prefs.getString("phone", "")).put("code", code), signed = false)
                             store.deviceId = out.getString("device_id")
-                            store.deviceSecret = out.getString("device_secret")
-                            store.prefs.edit().remove("dev_code").apply()
+                            store.saveDeviceSecret(out.getString("device_secret"))
+                            store.prefs.edit().remove("dev_code").putBoolean("name_needed", out.optBoolean("name_needed")).apply()
                             screen = "consent"
                         }
                     }, enabled = !busy && code.length == 6)
@@ -241,19 +334,21 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
                 LaunchedEffect(lang) { go { disclosure = api.get("/v1/consent?lang=$lang").getString("disclosure") } }
                 Page(t("consent_title"), null, lang) {
                     Body(disclosure, Modifier.testTag("disclosure"))
-                    Field(name, { name = it.take(40) }, t("name_label"), tag = "name")
+                    val nameNeeded = store.prefs.getBoolean("name_needed", false)
+                    Field(name, { name = it.take(40) }, t(if (nameNeeded) "name_required_label" else "name_label"), tag = "name")
                     BigButton(t("agree"), {
                         go {
                             api.post("/v1/consent", JSONObject().put("agree", true).put("lang", lang).put("name", name))
                             store.consented = true
                             screen = if (incoming?.text != null || incoming?.image != null) "check" else "home"
                         }
-                    }, enabled = !busy && disclosure.isNotEmpty())
+                    }, enabled = !busy && disclosure.isNotEmpty() && (!nameNeeded || name.isNotBlank()))
                     error?.let { Body(it) }
                 }
             }
 
-            "home" -> Page("Phone Senses", null, lang) {
+            "home" -> Page("", null, lang) {
+                Brand.Header()
                 BigButton(t("home_check"), { screen = "check" })
                 BigButton(t("home_verify"), { screen = "verify" })
                 BigButton(t("home_family"), { screen = "family" }, primary = false)
@@ -321,6 +416,7 @@ private fun CheckScreen(lang: String, store: Store, api: Api, speaker: Speaker, 
     }
     fun checkText(body: String) = go { show(api.post("/v1/check", JSONObject().put("text", body))) }
     fun checkImage(uri: Uri) = go {
+        text = ""                                 // the result is about the picture, not an older message
         // On the phone; only the text goes to the server. A picture we may not open or cannot read is "unreadable".
         val read = runCatching { Ocr.read(context, uri) }.getOrDefault("")
         if (read.isBlank()) show(JSONObject().put("verdict", "unsure").put("headline", t("unreadable"))
@@ -337,6 +433,7 @@ private fun CheckScreen(lang: String, store: Store, api: Api, speaker: Speaker, 
             ResultCard(r.getString("verdict"), r.getString("headline"), r.optJSONArray("reasons").strings(),
                 r.optString("action").ifEmpty { null })
             BigButton(t("read_aloud"), { speaker.say(r.getString("headline") + " " + r.optString("action"), lang) }, primary = false)
+            key(r) { FeedbackBox(lang, api, r) }
         }
         Field(text, { text = it.take(10_000) }, t("check_paste"), lines = 4, tag = "message")
         BigButton(if (busy) t("checking") else t("check_button"), { checkText(text) }, enabled = !busy && text.isNotBlank())
@@ -415,7 +512,7 @@ private fun FamilyScreen(lang: String, store: Store, api: Api, go: (suspend () -
 
     Page(t("home_family"), onBack, lang) {
         members.forEach { m ->
-            Column(Modifier.fillMaxWidth().background(Color(0xFFF1F3F4), RoundedCornerShape(12.dp)).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp)) {
                 Text(m.getString("name"), style = MaterialTheme.typography.titleLarge)
                 Body(t("status_" + m.getString("status")))
             }
@@ -428,6 +525,7 @@ private fun FamilyScreen(lang: String, store: Store, api: Api, go: (suspend () -
                 val whatsapp = runCatching { context.packageManager.getPackageInfo("com.whatsapp", 0) }.isSuccess
                 context.startActivity(if (whatsapp) send.setPackage("com.whatsapp") else Intent.createChooser(send, null))
             })
+            AutoProtectOffer(lang)
         } else {
             Spacer(Modifier.height(8.dp))
             Field(name, { name = it.take(40) }, t("family_name"), tag = "family_name")
@@ -459,7 +557,7 @@ private fun SettingsScreen(lang: String, store: Store, api: Api, go: (suspend ()
     @Composable
     fun Toggle(label: String, on: Boolean, enable: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Body(label, Modifier.weight(1f))
-        if (on) Text(t("is_on"), color = Color(0xFF1B5E20), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (on) Text("✓ " + t("is_on"), color = Brand.Electric, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         else Button(enable) { Text(t("turn_on"), fontSize = 18.sp) }
     }
 
@@ -484,10 +582,19 @@ private fun SettingsScreen(lang: String, store: Store, api: Api, go: (suspend ()
             Toggle(t("protect_usage"), Watch.hasUsageAccess(context)) {
                 roleLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Body(t("auto_title"), Modifier.weight(1f))
+                Switch(store.autoProtect && AutoProtect.accessGranted(context), { on ->
+                    store.autoProtect = on
+                    if (on && !AutoProtect.accessGranted(context)) roleLauncher.launch(AutoProtect.settingsIntent(context))
+                    refresh++
+                }, Modifier.testTag("auto_protect"))
+            }
             Body(t("watch_minutes"))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Watch.CHOICES.forEach { n ->
-                    OutlinedButton({ minutes = n; store.watchMinutes = n }, Modifier.weight(1f)) {
+                    OutlinedButton({ minutes = n; store.watchMinutes = n }, Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 10.dp)) {
                         Text((if (minutes == n) "✓ " else "") + Strings.t(lang, "minutes", "n" to n), fontSize = 18.sp, maxLines = 1)
                     }
                 }
@@ -497,6 +604,64 @@ private fun SettingsScreen(lang: String, store: Store, api: Api, go: (suspend ()
             else {
                 Body(t("delete_confirm"))
                 BigButton(t("yes_delete"), { go { api.call("DELETE", "/v1/me"); onDeleted() } }, colour = Color(0xFFB71C1C))
+            }
+        }
+    }
+}
+
+/** Offered while the organiser sets up a parent's phone: off by default, and nothing breaks if refused. */
+@Composable
+fun AutoProtectOffer(lang: String) {
+    val context = LocalContext.current
+    val store = remember { Store(context) }
+    var on by remember { mutableStateOf(AutoProtect.on(context)) }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        on = AutoProtect.on(context)
+    }
+    if (on) return
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp))
+        .border(2.dp, Brand.Electric, RoundedCornerShape(16.dp)).padding(18.dp).testTag("auto_offer"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(Strings.t(lang, "auto_title"), style = MaterialTheme.typography.titleLarge)
+        Body(Strings.t(lang, "auto_text", "n" to store.watchMinutes))
+        BigButton(Strings.t(lang, "turn_on"), {
+            store.autoProtect = true
+            if (AutoProtect.accessGranted(context)) on = true else settings.launch(AutoProtect.settingsIntent(context))
+        })
+    }
+}
+
+/** "Was this right?" under a verdict. Sends the verdict, its reason codes and an optional note: never the
+ *  message. Kept by the server only for its short retention; the yes/no also counts toward pilot metrics. */
+@Composable
+fun FeedbackBox(lang: String, api: Api, result: JSONObject) {
+    val scope = rememberCoroutineScope()
+    var right by remember { mutableStateOf<Boolean?>(null) }
+    var note by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    val t = { key: String -> Strings.t(lang, key) }
+    fun send(withNote: Boolean) {
+        val body = JSONObject().put("verdict", result.getString("verdict")).put("right", right == true)
+            .put("reason_codes", result.optJSONArray("reason_codes") ?: JSONArray())
+        if (withNote && note.isNotBlank()) body.put("note", note.trim().take(500))
+        sent = true                                   // thank the person at once; a lost feedback is not their problem
+        scope.launch { runCatching { api.post("/v1/feedback", body) } }
+    }
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp).testTag("feedback"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        when {
+            sent -> Body(t("fb_thanks"))
+            right == null -> {
+                Text(t("fb_question"), style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ right = true }, Modifier.weight(1f).heightIn(min = 60.dp)) { Text(t("fb_yes"), fontSize = 18.sp) }
+                    OutlinedButton({ right = false }, Modifier.weight(1f).heightIn(min = 60.dp)) { Text(t("fb_no"), fontSize = 18.sp) }
+                }
+            }
+            else -> {
+                Field(note, { note = it.take(500) }, t("fb_note"), lines = 2, tag = "fb_note")
+                BigButton(t("fb_send"), { send(withNote = true) })
+                TextButton({ send(withNote = false) }) { Text(t("fb_skip"), fontSize = 18.sp) }
             }
         }
     }

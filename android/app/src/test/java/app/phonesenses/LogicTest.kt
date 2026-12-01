@@ -45,4 +45,20 @@ class LogicTest {
         assertEquals(listOf(15, 30, 60), Watch.CHOICES)
         assertEquals(30, Watch.DEFAULT_MINUTES)
     }
+
+    @Test
+    fun appCallsFromUnsavedNumbersOnly() {
+        assertTrue(VoipCalls.isUnknownCall("com.whatsapp", "call", "+91 70000 00998"))
+        assertTrue(VoipCalls.isUnknownCall("org.telegram.messenger", "missed_call", "+44 7700 900123"))
+        assertFalse(VoipCalls.isUnknownCall("com.whatsapp", "call", "Raju"))                // a saved contact
+        assertFalse(VoipCalls.isUnknownCall("com.whatsapp", "msg", "+91 70000 00998"))     // a message, not a call
+        assertFalse(VoipCalls.isUnknownCall("com.example.sms", "call", "+91 70000 00998"))  // not a calling app
+        assertFalse(VoipCalls.isCall("com.whatsapp", null))
+    }
+
+    @Test
+    fun unverifiedPaymentAppsAreKeptApart() {
+        assertTrue(Watch.PAYMENT_APPS.intersect(Watch.UNVERIFIED_PAYMENT_APPS).isEmpty())
+        assertTrue(Watch.isPaymentApp("com.sbi.lotusintouch"))
+    }
 }

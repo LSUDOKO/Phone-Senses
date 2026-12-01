@@ -22,19 +22,35 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /** The watch window: after a risk trigger (a call from a number not in contacts, or a risky check), and
- *  only for [Store.watchMinutes], warn the user if they open a payment app. Pure rules here; the
- *  service below does the watching. */
+ *  only for [Store.watchMinutes], warn the user if they open a payment app. */
 object Watch {
     const val DEFAULT_MINUTES = 30
     val CHOICES = listOf(15, 30, 60)
+
+    /** Package names confirmed on the Play Store listings. */
     val PAYMENT_APPS = setOf(
-        "com.phonepe.app", "com.google.android.apps.nbu.paisa.user", "net.one97.paytm", "in.org.npci.upiapp",
-        "com.dreamplug.androidapp", "com.mobikwik_new", "in.amazon.mShop.android.shopping", "com.sbi.upi",
-        "com.csam.icici.bank.imobile", "com.snapwork.hdfc", "com.axis.mobile", "com.msf.kbank.mobile",
+        "com.phonepe.app",                          // PhonePe
+        "com.google.android.apps.nbu.paisa.user",   // Google Pay
+        "net.one97.paytm",                          // Paytm
+        "in.org.npci.upiapp",                       // BHIM
     )
 
-    fun isPaymentApp(pkg: String?) = pkg != null &&
-        (pkg in PAYMENT_APPS || (BuildConfig.DEBUG && pkg == BuildConfig.TEST_PAYMENT_APP))
+    /** VERIFY BEFORE RELEASE: written from memory, not yet checked against the Play Store. A wrong name never
+     *  matches (no false warning), it only misses that app. Listed in VERIFY_BEFORE_RELEASE.md. */
+    val UNVERIFIED_PAYMENT_APPS = setOf(
+        "com.dreamplug.androidapp",                 // CRED
+        "com.mobikwik_new",                         // MobiKwik
+        "in.amazon.mShop.android.shopping",         // Amazon (Amazon Pay)
+        "com.sbi.lotusintouch",                     // SBI YONO
+        "com.sbi.upi",                              // SBI Pay
+        "com.csam.icici.bank.imobile",              // ICICI iMobile
+        "com.snapwork.hdfc",                        // HDFC Bank MobileBanking
+        "com.axis.mobile",                          // Axis Mobile
+        "com.msf.kbank.mobile",                     // Kotak
+    )
+
+    fun isPaymentApp(pkg: String?) = pkg != null && (pkg in PAYMENT_APPS || pkg in UNVERIFIED_PAYMENT_APPS ||
+        (BuildConfig.DEBUG && pkg == BuildConfig.TEST_PAYMENT_APP))
 
     /** Start (or extend) the window. Returns its end, epoch millis. */
     fun start(store: Store, trigger: String, nowMs: Long = System.currentTimeMillis()): Long {
@@ -56,29 +72,78 @@ object Watch {
     fun canNotify(context: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    /** Open a watch window and, when the user allowed it, start watching. Safe from a background service:
-     *  if Android refuses to start the service there, the call warning still shows. */
-    fun trigger(context: Context, trigger: String) {
+    /** Open a watch window and start watching. Returns how: "listener" (Protect me automatically is on, works
+     *  from the background), "service" (the foreground service started), or "tap" (Android refused a
+     *  background start: the warning's button or opening the app starts it). Never throws. */
+    fun trigger(context: Context, trigger: String): String {
         val store = Store(context)
         start(store, trigger)
-        if (!hasUsageAccess(context) || !canNotify(context)) return
-        startWatching(context)
+        if (!hasUsageAccess(context) || !canNotify(context)) return "off"
+        AutoProtect.listener(context, store)?.let { it.watch(); return "listener" }
+        return if (startWatching(context)) "service" else "tap"
     }
 
-    /** Start watching if a window is open and the person allowed it. Works whenever the app is on screen. */
-    fun startWatching(context: Context) {
-        if (!active(Store(context)) || !hasUsageAccess(context) || !canNotify(context)) return
-        try {
+    /** Start the foreground service if a window is open. Allowed whenever the app is on screen. */
+    fun startWatching(context: Context): Boolean {
+        if (!active(Store(context)) || !hasUsageAccess(context) || !canNotify(context)) return false
+        return try {
             ContextCompat.startForegroundService(context, Intent(context, WatchService::class.java))
+            true
         } catch (e: Exception) {   // ForegroundServiceStartNotAllowedException and friends
             android.util.Log.w("PhoneSenses", "watch window not started: ${e.javaClass.simpleName}")
+            false
         }
+    }
+}
+
+/** Reads usage events every 1.5 s while the window is open and warns once if a payment app comes to the
+ *  front. Runs in [WatchService] or, with Protect me automatically on, in [CallWatchListener]. */
+class PaymentWatcher(private val context: Context, private val onEnd: () -> Unit) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val store = Store(context)
+    private var lastQuery = 0L
+    var running = false
+        private set
+
+    fun start() {
+        lastQuery = System.currentTimeMillis() - 5_000
+        handler.removeCallbacksAndMessages(null)
+        running = true
+        handler.post(::tick)
+    }
+
+    fun stop() {
+        handler.removeCallbacksAndMessages(null)
+        running = false
+    }
+
+    private fun tick() {
+        val now = System.currentTimeMillis()
+        if (!Watch.active(store, now) || !Watch.hasUsageAccess(context)) {
+            stop()
+            onEnd()
+            return
+        }
+        val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(lastQuery, now)
+        lastQuery = now
+        val e = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && Watch.isPaymentApp(e.packageName) &&
+                !store.prefs.getBoolean("watch_warned", false)) {
+                store.prefs.edit().putBoolean("watch_warned", true).apply()
+                val lang = store.lang.ifEmpty { "en" }
+                Notify.warn(context, 2, Strings.t(lang, "upi_title"), Strings.t(lang, "upi_text"), "pause")
+            }
+        }
+        handler.postDelayed(::tick, 1_500)
     }
 }
 
 object Notify {
     const val WARNINGS = "warnings"
     const val WATCHING = "watching"
+    const val WATCHING_ID = 1
 
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -91,6 +156,16 @@ object Notify {
         Intent(context, MainActivity::class.java).putExtra("open", screen).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    /** The visible "looking out for payment apps" note: watching is never silent. */
+    fun watching(context: Context): Notification {
+        channels(context)
+        val store = Store(context)
+        return NotificationCompat.Builder(context, WATCHING)
+            .setSmallIcon(R.drawable.ic_mark).setContentTitle("Phone Senses")
+            .setContentText(Strings.t(store.lang.ifEmpty { "en" }, "watching", "n" to store.watchMinutes))
+            .setContentIntent(openApp(context, "pause")).setOngoing(true).build()
+    }
+
     /** A heads-up notification (high-importance channel). No full-screen intent, no overlay. [watchAction]: a
      *  button that starts the watch window. Android 12+ refuses to start it from the call-screening hook in
      *  the background, but allows it when the person taps a notification. */
@@ -98,65 +173,35 @@ object Notify {
         if (!Watch.canNotify(context)) return
         channels(context)
         val n = NotificationCompat.Builder(context, WARNINGS)
-            .setSmallIcon(R.drawable.ic_shield).setContentTitle(title).setContentText(text)
+            .setSmallIcon(R.drawable.ic_mark).setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openApp(context, screen)).setAutoCancel(true)
             .apply {
-                if (watchAction != null) addAction(R.drawable.ic_shield, watchAction, PendingIntent.getForegroundService(
+                if (watchAction != null) addAction(R.drawable.ic_mark, watchAction, PendingIntent.getForegroundService(
                     context, 7, Intent(context, WatchService::class.java), PendingIntent.FLAG_IMMUTABLE))
             }.build()
         context.getSystemService(NotificationManager::class.java).notify(id, n)
     }
 }
 
-/** Foreground service of type specialUse that lives only for the watch window, then stops itself. */
+/** Foreground service of type specialUse that lives only for the watch window, then stops itself. Used when
+ *  Protect me automatically is off: started by the app on screen or by the warning's button. */
 class WatchService : Service() {
-    private val handler = Handler(Looper.getMainLooper())
-    private var lastQuery = 0L
-    private lateinit var store: Store
+    private var watcher: PaymentWatcher? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        store = Store(this)
-        Notify.channels(this)
-        val lang = store.lang.ifEmpty { "en" }
-        val note: Notification = NotificationCompat.Builder(this, Notify.WATCHING)
-            .setSmallIcon(R.drawable.ic_shield).setContentTitle("Phone Senses")
-            .setContentText(Strings.t(lang, "watching", "n" to store.watchMinutes))
-            .setContentIntent(Notify.openApp(this, "pause")).setOngoing(true).build()
-        ServiceCompat.startForeground(this, 1, note,
+        ServiceCompat.startForeground(this, Notify.WATCHING_ID, Notify.watching(this),
             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
-        lastQuery = System.currentTimeMillis() - 5_000
-        handler.removeCallbacksAndMessages(null)
-        handler.post(::tick)
+        watcher?.stop()
+        watcher = PaymentWatcher(this) { stopSelf() }.also { it.start() }
         return START_NOT_STICKY
     }
 
-    private fun tick() {
-        val now = System.currentTimeMillis()
-        if (!Watch.active(store, now) || !Watch.hasUsageAccess(this)) {
-            stopSelf()
-            return
-        }
-        val events = getSystemService(UsageStatsManager::class.java).queryEvents(lastQuery, now)
-        lastQuery = now
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && Watch.isPaymentApp(e.packageName) &&
-                !store.prefs.getBoolean("watch_warned", false)) {
-                store.prefs.edit().putBoolean("watch_warned", true).apply()
-                val lang = store.lang.ifEmpty { "en" }
-                Notify.warn(this, 2, Strings.t(lang, "upi_title"), Strings.t(lang, "upi_text"), "pause")
-            }
-        }
-        handler.postDelayed(::tick, 1_500)
-    }
-
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
+        watcher?.stop()
         super.onDestroy()
     }
 }
