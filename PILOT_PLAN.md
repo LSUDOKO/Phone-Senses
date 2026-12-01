@@ -66,7 +66,7 @@ Also prepare:
 
 ### Counts from the backend
 
-`uv run --extra backend python -m backend.metrics --days 42` prints a report. It holds counts only: no message
+`uv run --group backend python -m backend.metrics --days 42` prints a report. It holds counts only: no message
 text, notes or phone numbers. Definitions are in `backend/metrics.py`.
 
 | Metric | What it tells us |
