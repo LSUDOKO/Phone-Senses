@@ -44,7 +44,7 @@ def handle(conn, inc, settings, transport, now: int) -> None:
             conn.execute(users.update().where(users.c.id == user["id"]).values(consent_at=None))
         return reply("bot.stopped")
     if word in DELETE:
-        flows.delete_data(conn, sender)
+        flows.delete_data(conn, phone=sender)
         return reply("bot.deleted")
     if (m := JOIN.match(text)) and inc.kind == "text":
         outcome, inviter = flows.accept(conn, sender, m.group(1), now)

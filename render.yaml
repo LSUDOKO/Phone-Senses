@@ -10,15 +10,18 @@ services:
     runtime: docker
     plan: free
     region: singapore            # can't be changed later; Neon's closest region is Singapore too
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./backend/Dockerfile   # the root Dockerfile is the mock-helper image
     dockerContext: .
     healthCheckPath: /health     # never touches the database
     autoDeployTrigger: commit
     envVars:
-      # "staging" for the infrastructure dry run (nobody can sign in: codes are neither sent nor shown).
-      # Switch to "prod" once the SMS provider (after DLT) and WhatsApp Cloud API are configured.
+      # Production in pilot mode: families sign in with single-use invite codes (python -m backend.invites),
+      # no SMS provider needed; WhatsApp stays off (no family invites or Kin Verify) until Meta approves the
+      # templates. See DEPLOY_FREE.md step 4.
       - key: ENV
-        value: staging
+        value: prod
+      - key: SIGN_IN
+        value: invite
       - key: SERVER_KEY            # signs every phone's key: copy it to your password manager (MOVE_TO_PAID.md)
         generateValue: true
       - key: DATABASE_URL          # Neon's DIRECT connection string (no "-pooler"), pasted as shown
@@ -28,6 +31,6 @@ services:
       - key: PURGE_INTERVAL_MINUTES  # each purge wakes Neon; hourly keeps it inside the free compute hours
         value: "60"
       - key: OTP_PROVIDER
-        value: dev
+        value: none
       - key: WHATSAPP_TRANSPORT
-        value: mock
+        value: "off"

@@ -45,11 +45,11 @@ been a while.
 
 ## Step 2. GitHub: the code Render deploys
 
-Render deploys from a GitHub branch. This branch (`kinward-foundation`) is not pushed yet, and `main` doesn't
-have the backend until the PR is approved and merged. Choose one:
+Render deploys from a GitHub branch. `main` doesn't have the backend until its PRs are approved and merged.
+Choose one:
 - **(a) Recommended:** wait for the merge to `main`, then use `main` below.
-- **(b) For a dry run now:** push the branch (`git push origin kinward-foundation`). It only creates a branch;
-  nothing is merged. Then pick that branch in step 3.
+- **(b) For a dry run now:** pick the branch of the last backend PR in step 3. Nothing is merged by doing
+  that.
 
 ## Step 3. Render: the backend (about 10 minutes, plus the first build)
 
@@ -70,24 +70,35 @@ have the backend until the PR is approved and merged. Choose one:
    should list `users`, `family`, `verifications`, `feedback`, `metrics_daily`, `alembic_version` and the
    others.
 
-## Step 4. From dry run to pilot (later, when SMS and WhatsApp are ready)
+## Step 4. Pilot mode: invite codes (and what to switch on later)
 
-The Blueprint starts in **`ENV=staging`**, with sign-in codes neither sent nor shown and WhatsApp mocked. It
-proves the infrastructure, but nobody can sign in yet. When the SMS provider (after DLT) and the WhatsApp
-Cloud API are ready, in the service's **Environment**:
+The Blueprint starts **production in pilot mode**:
+- **`SIGN_IN=invite`:** families sign in with single-use codes you create. There's no SMS, so no DLT is
+  needed yet.
+- **`WHATSAPP_TRANSPORT=off`:** until Meta approves the templates, the app's "My family" and "Is it really
+  them?" answer "not switched on yet". Check a message, Pause, Recover and the call warnings all work.
 
-| Variable | Value |
+**Create invite codes, from your own computer,** using the two values from your password manager:
+```bash
+export DATABASE_URL='<Neon direct string>' SERVER_KEY='<Render SERVER_KEY>'
+uv run --group backend --group postgres python -m backend.invites create --count 1 --label "Sharma family"
+uv run --group backend --group postgres python -m backend.invites list          # used / unused / expired, never the codes
+uv run --group backend --group postgres python -m backend.invites revoke 7      # stop an unused code
+```
+- Each code is shown **once**, valid **72 hours** (`--hours` to change), **single use**.
+- Give it to one organiser privately, then delete your copy of the message.
+- A lost phone needs a new code.
+
+**Later, in the service's Environment:**
+
+| To switch on | Set |
 |---|---|
-| `ENV` | `prod` |
-| `OTP_PROVIDER` | the provider's name, once its adapter exists in `backend/otp.py` (MSG91 or Firebase; not built yet) |
-| `ANDROID_APP_HASH` | the app's SMS Retriever hash for the **Play-signed** app (it changes with the signing key: read it from a debug log of a Play-signed build, or compute it from Play's app-signing certificate) |
-| `WHATSAPP_TRANSPORT` | `cloud` |
-| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | from Meta's WhatsApp dashboard |
-| `WHATSAPP_BOT_NUMBER` | the bot's number, digits only, for example `919000000000` |
+| **Google sign-in** (optional) | `SIGN_IN=invite,google` and `GOOGLE_CLIENT_IDS=<the web client ID>`. Create the OAuth client in Google Cloud Console (an "Android" client with the app's package and signing-certificate SHA-1, plus a "Web application" client whose ID goes here). Build the app with `-Pphonesenses.googleWebClientId=<the same web client ID>`. |
+| **WhatsApp** (family invites, Kin Verify, the bot) | `WHATSAPP_TRANSPORT=cloud`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_BOT_NUMBER` (digits only). In Meta's dashboard set the webhook to `https://<your-service>.onrender.com/webhook/whatsapp` with the same verify token. This needs approved templates and a payment method with Meta; see `docs/WHATSAPP_COSTS.md`. |
+| **SMS sign-in** (after DLT) | Add `sms` to `SIGN_IN`, `OTP_PROVIDER=<provider>` (its adapter in `backend/otp.py` isn't built yet), and `ANDROID_APP_HASH` for the **Play-signed** app. |
 
-In `ENV=prod` the backend **refuses to start** if any of these is missing or still a test value; that's
-deliberate. In Meta's dashboard, set the webhook URL to `https://<your-service>.onrender.com/webhook/whatsapp`
-with the same verify token.
+In `ENV=prod` the backend **refuses to start** if a switched-on feature is missing a value or still uses a test
+stand-in. That's deliberate.
 
 The Android release build gets the address at build time:
 `./gradlew :app:bundleRelease -Pphonesenses.backendUrl=https://<your-service>.onrender.com`.
@@ -115,7 +126,7 @@ encrypts the dump to your public key, and stores it as a private artifact.
 
 1. **Make the key pair, on your own computer:**
    ```bash
-   uv run --extra backup python -m backend.backup keygen --key-out ~/phone-senses-backup.key
+   uv run --group backup python -m backend.backup keygen --key-out ~/phone-senses-backup.key
    ```
    It prints the **public** key (`age1…`). The **private** key is in `~/phone-senses-backup.key`. Put a copy in
    your password manager and keep it **offline**. Without it, backups can't be opened. Never put it on
@@ -131,7 +142,7 @@ encrypts the dump to your public key, and stores it as a private artifact.
      - `BACKUP_AGE_RECIPIENT` = the public key `age1…`
    - Variables:
      - `PG_MAJOR` = `17` (or your Neon Postgres version)
-     - `CODE_REF` = `main`, or `kinward-foundation` until the merge
+     - `CODE_REF` = `main`
 5. **Actions → backup → Run workflow** once. It should finish green with an artifact
    `phone-senses-backup-N`, kept 90 days (`RETENTION_DAYS`, up to 400). After that it runs every Monday at
    03:07 IST.
@@ -142,7 +153,7 @@ encrypts the dump to your public key, and stores it as a private artifact.
 6. **Try a restore once,** into a scratch Neon branch or a local Postgres, never into the live database:
    ```bash
    # download the artifact from the workflow run, unzip it, then:
-   uv run --extra backend --extra backup --extra postgres python -m backend.backup restore \
+   uv run --group backend --group backup --group postgres python -m backend.backup restore \
        --url "postgresql://…scratch-database…" --key ~/phone-senses-backup.key phone-senses-YYYYMMDD-HHMMSS.dump.age
    ```
    Then count rows in `users` and `family` and compare them with the live database. Tick it in
@@ -151,13 +162,13 @@ encrypts the dump to your public key, and stores it as a private artifact.
    The files are standard **age** files, so `age -d -i ~/phone-senses-backup.key FILE | pg_restore …` works too.
 
 You can also back up by hand from your own computer, with `pg_dump` 17+ installed:
-`DATABASE_URL=… BACKUP_AGE_RECIPIENT=age1… uv run --extra backup python -m backend.backup dump --out backups`.
+`DATABASE_URL=… BACKUP_AGE_RECIPIENT=age1… uv run --group backup python -m backend.backup dump --out backups`.
 
 ## Step 7. Check, then once a week
 
 - [ ] `https://<your-service>.onrender.com/health` → `{"ok":true}`. In `ENV=staging`, `/docs` returns 404.
 - [ ] The pilot metrics, read from your computer:
-  `DATABASE_URL=<Neon direct string> SERVER_KEY=<…> uv run --extra backend --extra postgres python -m backend.metrics`
+  `DATABASE_URL=<Neon direct string> SERVER_KEY=<…> uv run --group backend --group postgres python -m backend.metrics`
 - [ ] Weekly checks:
   - Render: usage (instance hours, bandwidth) and the last restart.
   - Neon: compute hours used and storage.
