@@ -252,6 +252,7 @@ def add_receipt(record: dict) -> dict:
     ts = int(time.time())
     body = json.dumps(record, ensure_ascii=False, sort_keys=True)
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")   # take the write lock before reading the last hash
         row = conn.execute("SELECT hash FROM receipts ORDER BY id DESC LIMIT 1").fetchone()
         prev = row[0] if row else GENESIS
         digest = _chain_hash(prev, ts, body)

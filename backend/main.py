@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 from kinward_core import say
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from . import auth, bot, db, flows, otp, whatsapp
 from .config import Settings
@@ -180,11 +180,11 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
             throttle.fail(who)
             log.info("invite refused")
             return JSONResponse({"detail": "code not valid"}, status_code=401)   # same answer for all three cases
-        c.execute(users.insert().values(lang="en", created_at=now))
-        user_id = c.execute(select(func.max(users.c.id))).scalar()
+        user_id = c.execute(users.insert().values(lang="en", created_at=now)).inserted_primary_key[0]
         claimed = c.execute(invite_codes.update().where(invite_codes.c.id == row["id"], invite_codes.c.used_at.is_(None))
                             .values(used_at=now, user_id=user_id)).rowcount
         if claimed != 1:                                  # used by a parallel request: undo the account
+            throttle.fail(who)
             raise HTTPException(401, "code not valid")
         return issue_device(c, flows.user_by_id(c, user_id), now)
 

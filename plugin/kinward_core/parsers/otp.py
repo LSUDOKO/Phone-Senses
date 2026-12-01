@@ -29,6 +29,8 @@ CURRENCY_BEFORE = re.compile(r"(rs\.?|inr|₹|\$|usd|amount|amt)\s*$", re.IGNORE
 ACCOUNT_BEFORE = re.compile(r"(?:ending(?:\s+with)?|a/?c(?:\s*no\.?)?|acct|account(?:\s*no\.?)?|card(?:\s*no\.?)?)"
                             r"\s*[:#.]?\s*$", re.IGNORECASE)
 POSTAL_BEFORE = re.compile(r"(?:pin\s?code|pincode|postal\s+code|zip(?:\s+code)?)\s*[:#.]?\s*$", re.IGNORECASE)
+POSTAL_WORD = re.compile(r"(?:pincode|postal\s+code|zip(?:\s+code)?)\s*[:#.]?\s*$", re.IGNORECASE)
+ADDRESS_NEAR = re.compile(r"\b(?:deliver\w*|address|ship\w*|courier|parcel|area|city|district|state|serviceable|location|road|nagar)\b", re.IGNORECASE)
 MONTH_BEFORE = re.compile(r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s*$", re.IGNORECASE)
 WINDOW = 60
 
@@ -43,7 +45,10 @@ def _is_otp_at(text: str, start: int, end: int) -> bool:
     digits = re.sub(r"\D", "", text[start:end])
     if len(digits) == 4 and ACCOUNT_BEFORE.search(before):
         return False
-    if len(digits) == 6 and POSTAL_BEFORE.search(before):
+    # A 6-digit Indian postal code. "PIN code" alone is ambiguous, so it needs address words nearby: when in
+    # doubt the number is masked.
+    if len(digits) == 6 and POSTAL_BEFORE.search(before) and (
+            POSTAL_WORD.search(before) or ADDRESS_NEAR.search(text[max(0, start - WINDOW):end + WINDOW])):
         return False
     if len(digits) == 4 and digits[:2] in ("19", "20") and MONTH_BEFORE.search(before):
         return False
