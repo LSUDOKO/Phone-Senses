@@ -95,7 +95,7 @@ imports inside `plugin/` (`from . import client`).
    `plugin/skills/phone-senses/SKILL.md`, then update the README tool table and `CHANGELOG.md`.
 
 ## Adding a bank SMS format
-The money parser is `plugin/parsers/money.py`. Unknown formats are skipped, never guessed.
+The money parser is `plugin/kinward_core/parsers/money.py`. Unknown formats are skipped, never guessed.
 
 1. Write a **synthetic** example of the message. Change the amount, account digits, reference
    number, names and phone numbers. Keep the structure (word order, punctuation, sender ID shape).
@@ -108,7 +108,7 @@ The money parser is `plugin/parsers/money.py`. Unknown formats are skipped, neve
    `tests/test_parsers.py` runs every row, so you do not need a new test function.
 3. Run `python -m pytest -q tests/test_parsers.py`, then change the regexes in `money.py` until
    the new row passes and no old one breaks.
-4. Scam patterns work the same way with `tests/fixtures/sms_scam.json` and `plugin/parsers/scam.py`.
+4. Scam patterns work the same way with `tests/fixtures/sms_scam.json` and `plugin/kinward_core/parsers/scam.py`.
 
 ## Commits and pull requests
 - Commit messages are a short, sentence-case summary of what changed, often with a scope prefix:

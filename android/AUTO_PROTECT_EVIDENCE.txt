@@ -1,0 +1,32 @@
+=== 1. Before the call: Phone Senses is in the background (no activity on screen) ===
+      topResumedActivity=ActivityRecord{eacc452 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t142}
+    procStateMemTracker: best=1 (1=1 1.0x) / pending state=2 highest=1 1.0x
+    curProcState=5 mRepProcState=5 setProcState=5 lastStateTime=-2s456ms
+WatchService records: 0
+
+=== 2. App log after the call (filtered to Phone Senses and foreground-service refusals) ===
+11-30 22:26:14.350 12725 12725 I PhoneSenses: watch window started by the auto-protect listener
+11-30 22:26:14.350 12725 12725 I PhoneSenses: call warning; watch: listener
+
+=== 3. Notifications now posted by Phone Senses ===
+    NotificationRecord(0x0a5c8b58: pkg=app.phonesenses user=UserHandle{0} id=2147483647 tag=ranker_group importance=4 key=0|app.phonesenses|2147483647|ranker_group|10239|ranker_group: Notification(channel=warnings shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=ONGOING_EVENT|LOCAL_ONLY|GROUP_SUMMARY|AUTOGROUP_SUMMARY color=0x00000000 groupKey=ranker_group vis=PRIVATE))
+    NotificationRecord(0x0abf4d17: pkg=app.phonesenses user=UserHandle{0} id=3 tag=null importance=4 key=0|app.phonesenses|3|null|10239: Notification(channel=warnings shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=AUTO_CANCEL color=0x00000000 category=status vis=PRIVATE))
+    NotificationRecord(0x07408aed: pkg=app.phonesenses user=UserHandle{0} id=1 tag=null importance=2 key=0|app.phonesenses|1|null|10239: Notification(channel=watching shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=ONGOING_EVENT color=0x00000000 vis=PRIVATE))
+
+=== 4. Foreground services of Phone Senses (none expected: the listener runs the watch) ===
+  * ServiceRecord{f6f629b u0 app.phonesenses/.CallWatchListener c:android}
+
+=== 5. Still in the background? ===
+      topResumedActivity=ActivityRecord{eacc452 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t142}
+
+=== 6. Payment app (stand-in: Chrome) opened ~2 s ago; Phone Senses warning id 2 ===
+    topResumedActivity=ActivityRecord{5362be2 u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity t233}
+    NotificationRecord(0x05cd62c3: pkg=app.phonesenses user=UserHandle{0} id=2 tag=null importance=4 key=0|app.phonesenses|2|null|10239: Notification(channel=warnings shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=AUTO_CANCEL color=0x00000000 category=status vis=PRIVATE))
+
+=== 7. Fallback: notification access revoked (setting still on), app in background, unknown call ===
+11-30 22:26:50.113   568  2229 W ActivityManager: startForegroundService() not allowed due to mAllowStartForeground false: service app.phonesenses/.WatchService
+11-30 22:26:50.114 12725 12725 W PhoneSenses: watch window not started: ForegroundServiceStartNotAllowedException
+11-30 22:26:50.114 12725 12725 I PhoneSenses: call warning; watch: tap
+    NotificationRecord(0x077f2bb5: pkg=app.phonesenses user=UserHandle{0} id=3 tag=null importance=4 key=0|app.phonesenses|3|null|10239: Notification(channel=warnings shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=AUTO_CANCEL color=0x00000000 category=status actions=1 vis=PRIVATE))
+            actions={
+crashes: 0
