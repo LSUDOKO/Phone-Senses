@@ -1,8 +1,8 @@
 """Pilot invite codes, for the owner only (reads DATABASE_URL and SERVER_KEY like the server):
 
-    uv run --extra backend python -m backend.invites create --count 5 --label "Sharma family" [--hours 72]
-    uv run --extra backend python -m backend.invites list
-    uv run --extra backend python -m backend.invites revoke ID
+    uv run --group backend python -m backend.invites create --count 5 --label "Sharma family" [--hours 72]
+    uv run --group backend python -m backend.invites list
+    uv run --group backend python -m backend.invites revoke ID
 
 Codes are printed ONCE, at creation; only a keyed hash is stored. Give each code to one organiser, privately
 (in person, a call, or a WhatsApp message to them). A code makes one new account and can't be used again.
