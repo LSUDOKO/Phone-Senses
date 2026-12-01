@@ -85,3 +85,20 @@ class Speaker(context: Context) {
 
     fun close() = tts.shutdown()
 }
+
+/** Optional Google sign-in with Android's Credential Manager. Shown only when this build has a web client ID
+ *  (-Pphonesenses.googleWebClientId) and the server lists "google". The backend checks the token's signature and
+ *  keeps only Google's account id. */
+object GoogleSignIn {
+    val available get() = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotEmpty()
+
+    suspend fun idToken(activity: Context): String {
+        val option = com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder()
+            .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID).setFilterByAuthorizedAccounts(false).build()
+        val request = androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val credential = androidx.credentials.CredentialManager.create(activity).getCredential(activity, request).credential
+        require(credential is androidx.credentials.CustomCredential && credential.type ==
+            com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) { "not a Google credential" }
+        return com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data).idToken
+    }
+}

@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import time
@@ -19,9 +20,10 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient                                   # noqa: E402
 from sqlalchemy import select, text                                         # noqa: E402
 
-from backend import auth, flows, main                                       # noqa: E402
+from backend import auth, flows, main, metrics                              # noqa: E402
 from backend.config import ConfigError, Settings                            # noqa: E402
 from backend.db import family, metadata, users, verifications               # noqa: E402
+from backend.db import feedback as db_feedback, metrics_daily as db_metrics  # noqa: E402
 from backend.otp import DevOtpProvider                                      # noqa: E402
 from backend.whatsapp import MockTransport                                  # noqa: E402
 
@@ -37,7 +39,10 @@ class Env:
         url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path}/t.db"    # e.g. a throwaway Postgres
         if os.environ.get("TEST_DATABASE_URL"):
             from sqlalchemy import create_engine
-            metadata.drop_all(create_engine(url))
+            engine = create_engine(url)
+            metadata.drop_all(engine)
+            with engine.begin() as c:
+                c.execute(text("DROP TABLE IF EXISTS alembic_version"))
         self.settings = Settings(server_key="k" * 40, database_url=url,
                                  whatsapp_app_secret="app-secret", whatsapp_verify_token="verify-me",
                                  whatsapp_bot_number="919000000000", android_app_hash="AbCdEfGhIjK")
@@ -103,7 +108,7 @@ def to(sent, number):
     dict(env="prod"),                                                   # dev OTP and mock WhatsApp in prod
     dict(env="prod", otp_provider="msg91"),                             # mock WhatsApp in prod
     dict(whatsapp_transport="cloud"),                                   # cloud without credentials
-    dict(env="staging"),
+    dict(env="qa"),
     dict(retention_hours=0),
 ])
 def test_unsafe_settings_refuse_to_start(bad):
@@ -392,7 +397,7 @@ def test_delete_my_data(env):
     assert env.call("GET", "/v1/family").status_code == 401                    # the device is gone too
     with env.db() as c:
         for table in metadata.sorted_tables:
-            if table.name not in ("seen_messages",):
+            if table.name not in ("seen_messages", "metrics_daily"):    # anonymous counts are kept
                 assert c.execute(select(table)).first() is None, table.name
 
 
@@ -469,3 +474,249 @@ def test_dev_outbox_exists_only_in_dev_with_the_mock(env, tmp_path):
     cloud = Settings(server_key="k" * 40, database_url=f"sqlite:///{tmp_path}/c.db", whatsapp_transport="cloud",
                      whatsapp_token="t", whatsapp_phone_number_id="1", whatsapp_app_secret="s", whatsapp_verify_token="v")
     assert TestClient(main.create_app(cloud)).get("/dev/whatsapp/outbox").status_code == 404
+
+
+# --- pilot: feedback, status, metrics, staging ---------------------------------------------------
+
+def test_feedback_is_short_lived_and_counted(env):
+    env.sign_in()
+    res = env.call("POST", "/v1/check", {"text": SCAM}).json()
+    assert res["reason_codes"] and "look_alike_or_risky_link" in res["reason_codes"]
+    assert env.call("POST", "/v1/feedback", {"verdict": "danger", "right": False, "reason_codes": res["reason_codes"],
+                                             "note": "It was really my bank"}).json() == {"ok": True}
+    assert env.call("POST", "/v1/feedback", {"verdict": "maybe", "right": True}).status_code == 400
+    assert env.call("POST", "/v1/feedback", {"verdict": "safe", "right": True, "note": "x" * 501}).status_code == 422
+    with env.db() as c:
+        row = c.execute(select(db_feedback)).mappings().one()
+        assert row["note"] == "It was really my bank" and "BLOCKED" not in json.dumps(dict(row))
+        c.execute(db_feedback.update().values(created_at=int(time.time()) - 25 * 3600))
+    env.app.state.purge_now()
+    with env.db() as c:
+        assert c.execute(select(db_feedback)).first() is None                  # gone after RETENTION_HOURS
+        out = metrics.report(c)
+    assert out["false_alarms_reported"] == 1 and out["scams_flagged"] == 1
+    assert out["reasons_marked_wrong"]["look_alike_or_risky_link"] == 1
+    assert out["feedback"] == {"danger:wrong": 1}
+
+
+def test_metrics_count_without_content(env):
+    member = joined_son(env)
+    env.call("POST", "/v1/check", {"text": "Dinner at 8?"})
+    env.whatsapp(STRANGER, "hi"); env.whatsapp(STRANGER, "AGREE"); env.whatsapp(STRANGER, SCAM)
+    env.call("POST", "/v1/verify", {"member_id": member})
+    env.whatsapp(SON, payload=env.wa.outbox[-1]["buttons"][1])                   # denied
+    env.call("POST", "/v1/verify", {"member_id": member})                         # never answered
+    with env.db() as c:
+        c.execute(verifications.update().where(verifications.c.state == "pending")
+                  .values(started_at=int(time.time()) - 25 * 3600))
+    env.app.state.purge_now()
+    assert env.call("POST", "/v1/status", {"auto_protect": True, "call_warnings": True}).json() == {"ok": True}
+    with env.db() as c:
+        out = metrics.report(c)
+        dump = json.dumps([[list(map(str, r)) for r in c.execute(select(t))] for t in (db_metrics,)])
+    assert out["checks"]["safe"] == 1 and out["checks"]["danger"] == 1
+    assert out["checks_by_channel"] == {"app": 1, "bot": 1}
+    assert out["kin_verify"] == {"started": 2, "confirmed": 0, "denied": 1, "no_answer": 1}
+    assert out["people"]["auto_protect_on"] == 1 and out["people"]["payment_warnings_on"] == 0
+    assert out["people"]["active_last_7_days"] >= 1
+    assert "+91" not in dump and "BLOCKED" not in dump and "Raju" not in dump   # counters carry no content
+
+
+def test_retention_definition(env):
+    env.sign_in()
+    now = int(time.time())
+    with env.db() as c:
+        c.execute(users.update().values(created_at=now - 40 * 86400, last_active_at=now - 35 * 86400))   # 5 days only
+        out = metrics.report(c, now=now)
+    assert out["retention_7d"] == {"eligible": 1, "retained": 0, "rate": 0.0}
+    with env.db() as c:
+        c.execute(users.update().values(last_active_at=now))
+        out = metrics.report(c, now=now)
+    assert out["retention_7d"]["retained"] == 1 and out["retention_30d"]["retained"] == 1
+
+
+def test_delete_my_data_removes_feedback_and_status(env):
+    env.sign_in()
+    env.call("POST", "/v1/feedback", {"verdict": "safe", "right": True, "note": "fine"})
+    env.call("POST", "/v1/status", {"auto_protect": True})
+    env.call("DELETE", "/v1/me")
+    with env.db() as c:
+        assert c.execute(select(db_feedback)).first() is None and c.execute(select(users)).first() is None
+        assert metrics.report(c)["feedback"] == {"safe:right": 1}                  # anonymous counts remain
+
+
+def test_staging_hides_codes_and_uses_private_files(tmp_path):
+    otp_file, wa_file = tmp_path / "sms.jsonl", tmp_path / "wa.jsonl"
+    s = Settings(env="staging", server_key="k" * 40, database_url=f"sqlite:///{tmp_path}/s.db", otp_provider="file",
+                 otp_file=str(otp_file), whatsapp_mock_file=str(wa_file), whatsapp_app_secret="app-secret",
+                 android_app_hash="AbCdEfGhIjK")
+    client = TestClient(main.create_app(s))
+    out = client.post("/v1/auth/start", json={"phone": ME}).json()
+    assert "dev_code" not in out                                               # never in a response outside dev
+    line = json.loads(otp_file.read_text().splitlines()[-1])
+    assert line["to"] == ME and line["text"].endswith("AbCdEfGhIjK")
+    assert oct(otp_file.stat().st_mode & 0o777) == "0o600"
+    assert client.get("/docs").status_code == 404 and client.get("/dev/whatsapp/outbox").status_code == 404
+    with pytest.raises(ConfigError):
+        Settings(env="prod", server_key="k" * 40, otp_provider="file", otp_file="x").checked()
+    with pytest.raises(ConfigError):
+        Settings(env="staging", server_key="k" * 40, otp_provider="file").checked()
+
+
+def test_migrations_build_exactly_the_models(tmp_path):
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+    from backend import db as bdb
+    url = f"sqlite:///{tmp_path}/m.db"
+    engine = bdb.connect(url)
+    bdb.connect(url)                                                          # a second start is a no-op
+    with engine.connect() as c:
+        assert compare_metadata(MigrationContext.configure(c), metadata) == []
+        head = c.execute(text("select version_num from alembic_version")).scalar()
+    from alembic.script import ScriptDirectory
+    from alembic.config import Config
+    cfg = Config(); cfg.set_main_option("script_location", str(bdb.MIGRATIONS))
+    assert head == ScriptDirectory.from_config(cfg).get_current_head()
+
+
+def test_plain_postgres_urls_are_accepted_and_purge_interval_is_bounded():
+    from backend.db import sqlalchemy_url
+    assert sqlalchemy_url("postgresql://u:p@ep-x.ap-southeast-1.aws.neon.tech/db?sslmode=require") == \
+        "postgresql+psycopg://u:p@ep-x.ap-southeast-1.aws.neon.tech/db?sslmode=require"
+    assert sqlalchemy_url("postgres://u@h/db") == "postgresql+psycopg://u@h/db"
+    assert sqlalchemy_url("sqlite:///x.db") == "sqlite:///x.db"
+    assert Settings(server_key="k" * 40).purge_interval_minutes == 60
+    with pytest.raises(ConfigError):
+        Settings(server_key="k" * 40, purge_interval_minutes=1).checked()
+
+
+# --- pilot sign-in: invite codes, optional Google, production in pilot mode ---------------------
+
+def pilot_settings(tmp_path, **kw):
+    base = dict(env="prod", server_key="k" * 40, database_url=f"sqlite:///{tmp_path}/pilot.db", sign_in="invite",
+                otp_provider="none", whatsapp_transport="off")
+    return Settings(**{**base, **kw})
+
+
+def test_production_starts_in_pilot_mode_and_fails_closed_otherwise(tmp_path):
+    app = main.create_app(pilot_settings(tmp_path))                          # no SMS provider, no WhatsApp yet
+    client = TestClient(app)
+    assert client.get("/v1/auth/methods").json() == {"methods": ["invite"]}
+    assert client.post("/v1/auth/start", json={"phone": ME}).status_code == 404   # SMS sign-in is off
+    assert client.post("/webhook/whatsapp", content=b"{}").status_code == 503
+    for bad in (dict(sign_in="sms", otp_provider="dev"), dict(sign_in="sms", otp_provider="none"),
+                dict(sign_in="google"), dict(sign_in="magic"), dict(sign_in=""), dict(whatsapp_transport="mock")):
+        with pytest.raises(ConfigError):
+            pilot_settings(tmp_path, **bad).checked()
+
+
+def test_invite_code_signs_in_once_and_is_stored_only_as_a_hash(tmp_path):
+    from backend import invites
+    from backend.db import invite_codes
+    app = main.create_app(pilot_settings(tmp_path))
+    client = TestClient(app)
+    with app.state.engine.begin() as c:
+        code, spare, stale = invites.create(c, "k" * 40, 3, 72, "Sharma family")
+        c.execute(invite_codes.update().where(invite_codes.c.id == 3).values(expires_at=int(time.time()) - 1))
+        dump = json.dumps([list(map(str, r)) for r in c.execute(select(invite_codes))])
+    assert re.fullmatch(r"[ACDEFHJKMNPQRTWXY3479]{4}(-[ACDEFHJKMNPQRTWXY3479]{4}){2}", code)
+    for c_ in (code, spare, stale):
+        assert c_ not in dump and c_.replace("-", "") not in dump                # never stored in the clear
+    typed = code.replace("-", " ").lower()                                    # dashes, spaces and case don't matter
+    out = client.post("/v1/auth/invite", json={"code": typed}).json()
+    assert out["consent_needed"] is True and out["name_needed"] is True
+    assert client.post("/v1/auth/invite", json={"code": code}).status_code == 401   # single use
+    assert client.post("/v1/auth/invite", json={"code": stale}).status_code == 401  # expired
+    assert client.post("/v1/auth/invite", json={"code": "ACDE-FHJK-MNPQ"}).status_code == 401
+    device = (out["device_id"], out["device_secret"])
+
+    def call(method, path, payload=None):
+        body = json.dumps(payload).encode() if payload is not None else b""
+        ts, nonce = str(int(time.time())), secrets.token_hex(16)
+        return client.request(method, path, content=body, headers={
+            "X-PS-Device": device[0], "X-PS-Timestamp": ts, "X-PS-Nonce": nonce, "Content-Type": "application/json",
+            "X-PS-Signature": auth.sign(device[1], method, path, ts, nonce, body)})
+
+    r = call("POST", "/v1/consent", {"agree": True, "lang": "hi"})            # no phone: the name is required
+    assert r.status_code == 400 and r.json()["error"] == "error.name_required" and "नाम" in r.json()["message"]
+    assert call("POST", "/v1/consent", {"agree": True, "lang": "en", "name": "Mummy"}).json()["agreed"] is True
+    assert call("POST", "/v1/check", {"text": SCAM}).json()["verdict"] == "danger"
+    r = call("POST", "/v1/family", {"name": "Raju", "phone": SON})              # WhatsApp off: explained, not broken
+    assert r.status_code == 400 and r.json()["error"] == "family.unavailable"
+    with app.state.engine.begin() as c:
+        assert c.execute(select(users.c.phone, users.c.name)).all() == [(None, "Mummy")]
+        assert [r["state"] for r in invites.listing(c)] == ["used", "unused", "expired"]
+        assert invites.revoke(c, 2) and not invites.revoke(c, 1)               # unused can be revoked, used can't
+    assert client.post("/v1/auth/invite", json={"code": spare}).status_code == 401
+    assert call("DELETE", "/v1/me").json()["deleted"] is True
+    with app.state.engine.begin() as c:
+        assert c.execute(select(users)).first() is None
+
+
+def test_invite_attempts_are_throttled(tmp_path):
+    from backend import invites
+    app = main.create_app(pilot_settings(tmp_path))
+    client = TestClient(app)
+    with app.state.engine.begin() as c:
+        (code,) = invites.create(c, "k" * 40, 1, 72, None)
+    for _ in range(10):
+        assert client.post("/v1/auth/invite", json={"code": "AAAA-AAAA-AAAA"}).status_code == 401
+    assert client.post("/v1/auth/invite", json={"code": code}).status_code == 429   # even a good code waits
+    t = auth.Throttle(per_client=2, overall=3, window_s=60)
+    t.fail("a", now=0); t.fail("a", now=1)
+    assert t.blocked("a", now=2) and not t.blocked("b", now=2)
+    t.fail("b", now=3)
+    assert t.blocked("c", now=4)                                               # the overall ceiling
+    assert not t.blocked("a", now=70) and not t.blocked("c", now=70)           # the window slides
+
+
+def test_invite_accounts_never_merge_with_a_whatsapp_identity(env):
+    code = env.http.post("/dev/invites").json()["code"]
+    out = env.http.post("/v1/auth/invite", json={"code": code}).json()
+    env.device = (out["device_id"], out["device_secret"])
+    env.call("POST", "/v1/consent", {"agree": True, "name": "Mummy"})
+    env.whatsapp(ME, "hi")                                                     # someone on WhatsApp as +91 90000 00101
+    with env.db() as c:
+        rows = {tuple(r) for r in c.execute(select(users.c.phone, users.c.name))}
+    assert rows == {(None, "Mummy"), (ME, None)}                               # two separate people
+
+
+class FakeJWKS:
+    def __init__(self, public_key):
+        self.public_key = public_key
+
+    def get_signing_key_from_jwt(self, token):
+        return type("Key", (), {"key": self.public_key})()
+
+
+def test_google_sign_in_checks_the_token_and_keeps_only_the_account_id(tmp_path):
+    jwt = pytest.importorskip("jwt")
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    google_key, other_key = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in range(2))
+    verifier = auth.GoogleVerifier(["web-client.apps.googleusercontent.com"], jwks_client=FakeJWKS(google_key.public_key()))
+    now = int(time.time())
+
+    def token(key=google_key, **claims):
+        base = {"iss": "https://accounts.google.com", "aud": "web-client.apps.googleusercontent.com", "sub": "1234567890",
+                "iat": now, "exp": now + 600, "email": "someone@example.com"}
+        return jwt.encode({**base, **claims}, key, algorithm="RS256")
+
+    assert verifier(token()) == "1234567890"
+    assert verifier(token(iss="accounts.google.com")) == "1234567890"
+    for bad in (token(aud="someone-else"), token(iss="https://evil.example"), token(exp=now - 3600, iat=now - 7200),
+                token(key=other_key), "not.a.token"):
+        assert verifier(bad) is None
+
+    app = main.create_app(pilot_settings(tmp_path, sign_in="invite,google",
+                                         google_client_ids="web-client.apps.googleusercontent.com"),
+                          google_verifier=verifier)
+    client = TestClient(app)
+    assert client.get("/v1/auth/methods").json() == {"methods": ["google", "invite"]}
+    first = client.post("/v1/auth/google", json={"id_token": token()}).json()
+    second = client.post("/v1/auth/google", json={"id_token": token()}).json()   # a second phone, same account
+    assert first["device_id"] != second["device_id"]
+    assert client.post("/v1/auth/google", json={"id_token": token(aud="x" * 10)}).status_code == 401
+    with app.state.engine.begin() as c:
+        rows = c.execute(select(users)).mappings().all()
+    assert len(rows) == 1 and rows[0]["google_sub"] == "1234567890" and rows[0]["phone"] is None
+    assert "someone@example.com" not in json.dumps([dict(r) for r in rows], default=str)   # no email kept
