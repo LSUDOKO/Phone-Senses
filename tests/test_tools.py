@@ -427,19 +427,21 @@ def test_privacy_mode_keeps_message_text_from_the_model(plugin):
 def test_verify_through_the_saved_number(plugin, monkeypatch):
     ps, app = plugin
     start = run(ps, "phone_verify", {"who": "Mom"})
-    assert start["ok"] and start["status"] == "waiting" and start["sent_to"] == "Mom"
+    assert start["ok"] and start["status"] == "pending" and start["sent_to"] == "Mom"
     sent = app.runner.sent_sms[-1]
     code = ps.storage.verification()["code"]
     assert sent["to"] == "+919000000104" and f"YES {code}" in sent["text"]
     caller = run(ps, "phone_verify", {"who": "+917000000999"})     # the unknown caller's own number
     assert caller["ok"] is False and caller["sent"] is False and len(app.runner.sent_sms) == 1
-    assert run(ps, "phone_verify", {"action": "check"})["status"] == "waiting"
+    assert run(ps, "phone_verify", {"action": "check"})["status"] == "pending"
     reply = {"number": "+919000000104", "from": "Mom", "ts": int(time.time()), "_full_body": f"yes {code.lower()}"}
     monkeypatch.setattr(ps.tools, "fetch_sms", lambda *a, **k: [reply])
-    assert run(ps, "phone_verify", {"action": "check"})["status"] == "verified"
+    assert run(ps, "phone_verify", {"action": "check"})["status"] == "confirmed"
     monkeypatch.setattr(ps.tools, "fetch_sms", lambda *a, **k: [{**reply, "_full_body": "NO that is not me"}])
     denied = run(ps, "phone_verify", {"action": "check"})
-    assert denied["status"] == "denied" and "scammer" in denied["message"]
+    assert denied["status"] == "denied" and denied["colour"] == "red" and "NOT them. Do not pay." in denied["message"]
+    monkeypatch.setattr(ps.tools, "fetch_sms", lambda *a, **k: [{**reply, "_full_body": f"No worries, it's me {code}"}])
+    assert run(ps, "phone_verify", {"action": "check"})["colour"] == "amber"     # unclear is never red
 
 
 def test_shield_score(plugin):

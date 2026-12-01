@@ -12,7 +12,7 @@ tier: community
 category: tools
 version: "0.2.0"
 requires_hermes: ">=0.23.0"
-docs_url: https://github.com/LSUDOKO/Phone-Senses#readme
+docs_url: https://github.com/LSUDOKO/Phone-Senses/blob/main/docs/hermes-plugin.md
 image: https://raw.githubusercontent.com/LSUDOKO/Phone-Senses/ebf7004c2d9160670c44a77e415f0c117039cddc/plugin/assets/banner.png
 screenshots:
 - https://raw.githubusercontent.com/LSUDOKO/Phone-Senses/ebf7004c2d9160670c44a77e415f0c117039cddc/site/media/feature-brief.jpg
