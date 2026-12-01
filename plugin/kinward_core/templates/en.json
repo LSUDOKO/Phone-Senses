@@ -85,5 +85,10 @@
   "error.no_name": "Please add a name.",
   "error.self_invite": "You can't add your own number.",
   "error.already_family": "This number is already in your family list.",
+  "consent.app": "To check a message or link, Phone Senses sends its text to our server. Screenshots are read on your phone; only the text they contain is sent. We give you an answer and keep nothing: no message text and no screenshot. Kin Verify questions go to your family through WhatsApp (run by Meta) and are deleted after {hours} hours. Your number and your family list stay until you delete them in Settings, with \"Delete my data\".",
+  "error.bad_feedback": "That feedback didn't look right.",
+  "error.name_required": "Please write the name your family calls you. We show it when we ask them \"Is this really you?\".",
+  "family.unavailable": "Adding family uses WhatsApp, which isn't switched on yet. Please try again later.",
+  "verify.unavailable": "Asking family on WhatsApp isn't switched on yet. For now, call them on the number you have saved.",
   "reason.other": "Matches a known scam pattern."
 }
