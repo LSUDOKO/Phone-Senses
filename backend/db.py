@@ -1,8 +1,10 @@
-"""Tables (SQLAlchemy Core: SQLite in dev, Postgres in prod). No message text, screenshot or OTP is ever stored:
-OTPs as a keyed hash, checks not at all, verifications and webhook ids only for RETENTION_HOURS."""
+"""Tables (SQLAlchemy Core: SQLite in dev, Postgres in prod), migrated with Alembic (backend/migrations). No message
+text, screenshot or OTP is ever stored: OTPs as a keyed hash, checks not at all, verifications, feedback and webhook
+ids only for RETENTION_HOURS."""
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 from sqlalchemy import Boolean, Column, Integer, MetaData, String, Table, create_engine, func, select
 from sqlalchemy.engine import Engine
@@ -12,7 +14,10 @@ metadata = MetaData()
 users = Table(
     "users", metadata,
     Column("id", Integer, primary_key=True),
-    Column("phone", String(20), unique=True, nullable=False),
+    # The phone number is set only when it was verified: by an SMS code, or by WhatsApp (the bot). Accounts
+    # made with a pilot invite code or Google have none, so they can never merge with a WhatsApp identity.
+    Column("phone", String(20), unique=True),
+    Column("google_sub", String(64), unique=True),   # Google's stable account id; no email is stored
     Column("name", String(40)),                  # what family calls them ("Mummy"), shown in Kin Verify
     Column("lang", String(5), nullable=False, default="en"),
     Column("consent_at", Integer),               # server processing disclosed and agreed
@@ -24,6 +29,18 @@ users = Table(
     Column("auto_protect", Boolean),
     Column("call_warnings", Boolean),
     Column("payment_warnings", Boolean),
+)
+# Pilot sign-in: single-use invite codes, created by the owner (python -m backend.invites). Only a keyed hash
+# of each code is stored.
+invite_codes = Table(
+    "invite_codes", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("code_hash", String(64), unique=True, nullable=False),
+    Column("label", String(60)),                      # who it was given to, e.g. "Sharma family" (optional)
+    Column("created_at", Integer, nullable=False),
+    Column("expires_at", Integer, nullable=False),
+    Column("used_at", Integer),
+    Column("user_id", Integer),
 )
 otp_challenges = Table(
     "otp_challenges", metadata,
@@ -87,10 +104,33 @@ seen_messages = Table(
 )
 
 
+MIGRATIONS = Path(__file__).with_name("migrations")
+
+
+def alembic_config(conn):
+    from alembic.config import Config
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS))
+    cfg.attributes["connection"] = conn
+    return cfg
+
+
+def sqlalchemy_url(url: str) -> str:
+    """Accept the plain URL Neon or Render shows ('postgresql://' or 'postgres://') and use the psycopg driver."""
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def connect(url: str) -> Engine:
-    # ponytail: create_all, no migrations; add Alembic before the first schema change in prod
-    engine = create_engine(url, connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
-    metadata.create_all(engine)
+    """The engine, with the database migrated to the latest revision (on every start, so every deploy)."""
+    from alembic import command
+    url = sqlalchemy_url(url)
+    engine = create_engine(url, pool_pre_ping=True,     # Neon suspends idle compute; reconnect quietly
+                           connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
+    with engine.begin() as conn:
+        command.upgrade(alembic_config(conn), "head")
     return engine
 
 

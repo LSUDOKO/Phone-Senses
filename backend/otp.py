@@ -40,7 +40,9 @@ class FileOtpProvider:
             f.write(json.dumps({"to": phone, "text": text}) + "\n")
 
 
-def make_provider(name: str, path: str = "") -> OtpProvider:
+def make_provider(name: str, path: str = "") -> OtpProvider | None:
+    if name == "none":                       # SMS sign-in switched off (the pilot uses invite codes)
+        return None
     if name == "dev":
         return DevOtpProvider()
     if name == "file":

@@ -1,4 +1,4 @@
-"""Regenerate the fake scam screenshots: uv run --extra dev python tests/fixtures/screenshots/make.py
+"""Regenerate the fake scam screenshots: uv run --group dev python tests/fixtures/screenshots/make.py
 
 Every sender, number, name and link is invented (numbers in the +91 70000 009xx test range used across
 the fixtures). No real personal data.
