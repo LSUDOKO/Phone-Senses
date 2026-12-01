@@ -29,7 +29,7 @@ when demand justifies the cost (see `PILOT_PLAN.md`).
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
 git clone https://github.com/LSUDOKO/Phone-Senses.git && cd Phone-Senses
-sudo docker build -t phone-senses .
+sudo docker build -f backend/Dockerfile -t phone-senses .
 ```
 If you chose Postgres on the server:
 ```bash

@@ -45,11 +45,11 @@ been a while.
 
 ## Step 2. GitHub: the code Render deploys
 
-Render deploys from a GitHub branch. This branch (`kinward-foundation`) is not pushed yet, and `main` doesn't
-have the backend until the PR is approved and merged. Choose one:
+Render deploys from a GitHub branch. `main` doesn't have the backend until its PRs are approved and merged.
+Choose one:
 - **(a) Recommended:** wait for the merge to `main`, then use `main` below.
-- **(b) For a dry run now:** push the branch (`git push origin kinward-foundation`). It only creates a branch;
-  nothing is merged. Then pick that branch in step 3.
+- **(b) For a dry run now:** pick the branch of the last backend PR in step 3. Nothing is merged by doing
+  that.
 
 ## Step 3. Render: the backend (about 10 minutes, plus the first build)
 
@@ -81,9 +81,9 @@ The Blueprint starts **production in pilot mode**:
 **Create invite codes, from your own computer,** using the two values from your password manager:
 ```bash
 export DATABASE_URL='<Neon direct string>' SERVER_KEY='<Render SERVER_KEY>'
-uv run --extra backend --extra postgres python -m backend.invites create --count 1 --label "Sharma family"
-uv run --extra backend --extra postgres python -m backend.invites list          # used / unused / expired, never the codes
-uv run --extra backend --extra postgres python -m backend.invites revoke 7      # stop an unused code
+uv run --group backend --group postgres python -m backend.invites create --count 1 --label "Sharma family"
+uv run --group backend --group postgres python -m backend.invites list          # used / unused / expired, never the codes
+uv run --group backend --group postgres python -m backend.invites revoke 7      # stop an unused code
 ```
 - Each code is shown **once**, valid **72 hours** (`--hours` to change), **single use**.
 - Give it to one organiser privately, then delete your copy of the message.
@@ -126,7 +126,7 @@ encrypts the dump to your public key, and stores it as a private artifact.
 
 1. **Make the key pair, on your own computer:**
    ```bash
-   uv run --extra backup python -m backend.backup keygen --key-out ~/phone-senses-backup.key
+   uv run --group backup python -m backend.backup keygen --key-out ~/phone-senses-backup.key
    ```
    It prints the **public** key (`age1…`). The **private** key is in `~/phone-senses-backup.key`. Put a copy in
    your password manager and keep it **offline**. Without it, backups can't be opened. Never put it on
@@ -142,7 +142,7 @@ encrypts the dump to your public key, and stores it as a private artifact.
      - `BACKUP_AGE_RECIPIENT` = the public key `age1…`
    - Variables:
      - `PG_MAJOR` = `17` (or your Neon Postgres version)
-     - `CODE_REF` = `main`, or `kinward-foundation` until the merge
+     - `CODE_REF` = `main`
 5. **Actions → backup → Run workflow** once. It should finish green with an artifact
    `phone-senses-backup-N`, kept 90 days (`RETENTION_DAYS`, up to 400). After that it runs every Monday at
    03:07 IST.
@@ -153,7 +153,7 @@ encrypts the dump to your public key, and stores it as a private artifact.
 6. **Try a restore once,** into a scratch Neon branch or a local Postgres, never into the live database:
    ```bash
    # download the artifact from the workflow run, unzip it, then:
-   uv run --extra backend --extra backup --extra postgres python -m backend.backup restore \
+   uv run --group backend --group backup --group postgres python -m backend.backup restore \
        --url "postgresql://…scratch-database…" --key ~/phone-senses-backup.key phone-senses-YYYYMMDD-HHMMSS.dump.age
    ```
    Then count rows in `users` and `family` and compare them with the live database. Tick it in
@@ -162,13 +162,13 @@ encrypts the dump to your public key, and stores it as a private artifact.
    The files are standard **age** files, so `age -d -i ~/phone-senses-backup.key FILE | pg_restore …` works too.
 
 You can also back up by hand from your own computer, with `pg_dump` 17+ installed:
-`DATABASE_URL=… BACKUP_AGE_RECIPIENT=age1… uv run --extra backup python -m backend.backup dump --out backups`.
+`DATABASE_URL=… BACKUP_AGE_RECIPIENT=age1… uv run --group backup python -m backend.backup dump --out backups`.
 
 ## Step 7. Check, then once a week
 
 - [ ] `https://<your-service>.onrender.com/health` → `{"ok":true}`. In `ENV=staging`, `/docs` returns 404.
 - [ ] The pilot metrics, read from your computer:
-  `DATABASE_URL=<Neon direct string> SERVER_KEY=<…> uv run --extra backend --extra postgres python -m backend.metrics`
+  `DATABASE_URL=<Neon direct string> SERVER_KEY=<…> uv run --group backend --group postgres python -m backend.metrics`
 - [ ] Weekly checks:
   - Render: usage (instance hours, bandwidth) and the last restart.
   - Neon: compute hours used and storage.
