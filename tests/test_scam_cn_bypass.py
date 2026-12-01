@@ -1,5 +1,5 @@
 """An advisory phrase must never hide a real scam."""
-from plugin.parsers import scam
+from plugin.kinward_core.parsers import scam
 
 
 def test_psa_marker_does_not_hide_chinese_scam():

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from phone_senses.parsers import scam, scam_cn
+from phone_senses.kinward_core.parsers import scam, scam_cn
 
 SCAMS = [
     ("impersonating police",

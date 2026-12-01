@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 import phone_senses
-from phone_senses import tripwire
+from phone_senses.kinward_core import tripwire
 
 NOW = 1_800_000_000
 
