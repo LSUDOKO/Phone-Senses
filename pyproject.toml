@@ -42,7 +42,11 @@ phone_senses_helper = ["mock_data/*", "mock_data/**/*"]
 [tool.setuptools.dynamic]
 version = { attr = "phone_senses_helper.helper.VERSION" }
 
-# The backend's dependencies (not part of the published phone-senses package): uv run --group backend ...
+# ---------------------------------------------------------------------------------------------------------------
+# Not published: dependency groups (PEP 735) are never part of the PyPI package above. They hold what the backend
+# (backend/, with the decision engine in plugin/kinward_core/) needs to run and test:
+#     uv run --group backend uvicorn backend.main:app
+#     uv run --group backend --group dev python -m pytest
 # Upper bounds: the next major (or, for SQLAlchemy, minor) versions may change APIs we use.
 [dependency-groups]
 backend = [

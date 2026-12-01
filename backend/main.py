@@ -1,6 +1,6 @@
 """The Phone Senses backend: the app's API and the WhatsApp webhook.
 
-Run (dev): ``uv run --extra backend uvicorn backend.main:app --reload`` with a .env loaded (see .env.example).
+Run (dev): ``uv run --group backend uvicorn backend.main:app --reload`` with a .env loaded (see .env.example).
 Logs carry event names only: never a phone number with a code, a message body, a screenshot or a secret.
 """
 from __future__ import annotations

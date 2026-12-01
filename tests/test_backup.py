@@ -1,6 +1,6 @@
 """A real encrypted backup and restore against throwaway PostgreSQL servers (pgserver). Skipped when pgserver or
 pyrage is not installed:
-    uv run --extra backend --extra postgres --extra backup --extra dev --with pgserver python -m pytest tests/test_backup.py
+    uv run --group backend --group postgres --group backup --group dev --with pgserver python -m pytest tests/test_backup.py
 """
 from __future__ import annotations
 
