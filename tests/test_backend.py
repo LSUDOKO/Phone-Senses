@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import time
@@ -576,3 +577,146 @@ def test_migrations_build_exactly_the_models(tmp_path):
     from alembic.config import Config
     cfg = Config(); cfg.set_main_option("script_location", str(bdb.MIGRATIONS))
     assert head == ScriptDirectory.from_config(cfg).get_current_head()
+
+
+def test_plain_postgres_urls_are_accepted_and_purge_interval_is_bounded():
+    from backend.db import sqlalchemy_url
+    assert sqlalchemy_url("postgresql://u:p@ep-x.ap-southeast-1.aws.neon.tech/db?sslmode=require") == \
+        "postgresql+psycopg://u:p@ep-x.ap-southeast-1.aws.neon.tech/db?sslmode=require"
+    assert sqlalchemy_url("postgres://u@h/db") == "postgresql+psycopg://u@h/db"
+    assert sqlalchemy_url("sqlite:///x.db") == "sqlite:///x.db"
+    assert Settings(server_key="k" * 40).purge_interval_minutes == 60
+    with pytest.raises(ConfigError):
+        Settings(server_key="k" * 40, purge_interval_minutes=1).checked()
+
+
+# --- pilot sign-in: invite codes, optional Google, production in pilot mode ---------------------
+
+def pilot_settings(tmp_path, **kw):
+    base = dict(env="prod", server_key="k" * 40, database_url=f"sqlite:///{tmp_path}/pilot.db", sign_in="invite",
+                otp_provider="none", whatsapp_transport="off")
+    return Settings(**{**base, **kw})
+
+
+def test_production_starts_in_pilot_mode_and_fails_closed_otherwise(tmp_path):
+    app = main.create_app(pilot_settings(tmp_path))                          # no SMS provider, no WhatsApp yet
+    client = TestClient(app)
+    assert client.get("/v1/auth/methods").json() == {"methods": ["invite"]}
+    assert client.post("/v1/auth/start", json={"phone": ME}).status_code == 404   # SMS sign-in is off
+    assert client.post("/webhook/whatsapp", content=b"{}").status_code == 503
+    for bad in (dict(sign_in="sms", otp_provider="dev"), dict(sign_in="sms", otp_provider="none"),
+                dict(sign_in="google"), dict(sign_in="magic"), dict(sign_in=""), dict(whatsapp_transport="mock")):
+        with pytest.raises(ConfigError):
+            pilot_settings(tmp_path, **bad).checked()
+
+
+def test_invite_code_signs_in_once_and_is_stored_only_as_a_hash(tmp_path):
+    from backend import invites
+    from backend.db import invite_codes
+    app = main.create_app(pilot_settings(tmp_path))
+    client = TestClient(app)
+    with app.state.engine.begin() as c:
+        code, spare, stale = invites.create(c, "k" * 40, 3, 72, "Sharma family")
+        c.execute(invite_codes.update().where(invite_codes.c.id == 3).values(expires_at=int(time.time()) - 1))
+        dump = json.dumps([list(map(str, r)) for r in c.execute(select(invite_codes))])
+    assert re.fullmatch(r"[ACDEFHJKMNPQRTWXY3479]{4}(-[ACDEFHJKMNPQRTWXY3479]{4}){2}", code)
+    for c_ in (code, spare, stale):
+        assert c_ not in dump and c_.replace("-", "") not in dump                # never stored in the clear
+    typed = code.replace("-", " ").lower()                                    # dashes, spaces and case don't matter
+    out = client.post("/v1/auth/invite", json={"code": typed}).json()
+    assert out["consent_needed"] is True and out["name_needed"] is True
+    assert client.post("/v1/auth/invite", json={"code": code}).status_code == 401   # single use
+    assert client.post("/v1/auth/invite", json={"code": stale}).status_code == 401  # expired
+    assert client.post("/v1/auth/invite", json={"code": "ACDE-FHJK-MNPQ"}).status_code == 401
+    device = (out["device_id"], out["device_secret"])
+
+    def call(method, path, payload=None):
+        body = json.dumps(payload).encode() if payload is not None else b""
+        ts, nonce = str(int(time.time())), secrets.token_hex(16)
+        return client.request(method, path, content=body, headers={
+            "X-PS-Device": device[0], "X-PS-Timestamp": ts, "X-PS-Nonce": nonce, "Content-Type": "application/json",
+            "X-PS-Signature": auth.sign(device[1], method, path, ts, nonce, body)})
+
+    r = call("POST", "/v1/consent", {"agree": True, "lang": "hi"})            # no phone: the name is required
+    assert r.status_code == 400 and r.json()["error"] == "error.name_required" and "नाम" in r.json()["message"]
+    assert call("POST", "/v1/consent", {"agree": True, "lang": "en", "name": "Mummy"}).json()["agreed"] is True
+    assert call("POST", "/v1/check", {"text": SCAM}).json()["verdict"] == "danger"
+    r = call("POST", "/v1/family", {"name": "Raju", "phone": SON})              # WhatsApp off: explained, not broken
+    assert r.status_code == 400 and r.json()["error"] == "family.unavailable"
+    with app.state.engine.begin() as c:
+        assert c.execute(select(users.c.phone, users.c.name)).all() == [(None, "Mummy")]
+        assert [r["state"] for r in invites.listing(c)] == ["used", "unused", "expired"]
+        assert invites.revoke(c, 2) and not invites.revoke(c, 1)               # unused can be revoked, used can't
+    assert client.post("/v1/auth/invite", json={"code": spare}).status_code == 401
+    assert call("DELETE", "/v1/me").json()["deleted"] is True
+    with app.state.engine.begin() as c:
+        assert c.execute(select(users)).first() is None
+
+
+def test_invite_attempts_are_throttled(tmp_path):
+    from backend import invites
+    app = main.create_app(pilot_settings(tmp_path))
+    client = TestClient(app)
+    with app.state.engine.begin() as c:
+        (code,) = invites.create(c, "k" * 40, 1, 72, None)
+    for _ in range(10):
+        assert client.post("/v1/auth/invite", json={"code": "AAAA-AAAA-AAAA"}).status_code == 401
+    assert client.post("/v1/auth/invite", json={"code": code}).status_code == 429   # even a good code waits
+    t = auth.Throttle(per_client=2, overall=3, window_s=60)
+    t.fail("a", now=0); t.fail("a", now=1)
+    assert t.blocked("a", now=2) and not t.blocked("b", now=2)
+    t.fail("b", now=3)
+    assert t.blocked("c", now=4)                                               # the overall ceiling
+    assert not t.blocked("a", now=70) and not t.blocked("c", now=70)           # the window slides
+
+
+def test_invite_accounts_never_merge_with_a_whatsapp_identity(env):
+    code = env.http.post("/dev/invites").json()["code"]
+    out = env.http.post("/v1/auth/invite", json={"code": code}).json()
+    env.device = (out["device_id"], out["device_secret"])
+    env.call("POST", "/v1/consent", {"agree": True, "name": "Mummy"})
+    env.whatsapp(ME, "hi")                                                     # someone on WhatsApp as +91 90000 00101
+    with env.db() as c:
+        rows = {tuple(r) for r in c.execute(select(users.c.phone, users.c.name))}
+    assert rows == {(None, "Mummy"), (ME, None)}                               # two separate people
+
+
+class FakeJWKS:
+    def __init__(self, public_key):
+        self.public_key = public_key
+
+    def get_signing_key_from_jwt(self, token):
+        return type("Key", (), {"key": self.public_key})()
+
+
+def test_google_sign_in_checks_the_token_and_keeps_only_the_account_id(tmp_path):
+    jwt = pytest.importorskip("jwt")
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    google_key, other_key = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in range(2))
+    verifier = auth.GoogleVerifier(["web-client.apps.googleusercontent.com"], jwks_client=FakeJWKS(google_key.public_key()))
+    now = int(time.time())
+
+    def token(key=google_key, **claims):
+        base = {"iss": "https://accounts.google.com", "aud": "web-client.apps.googleusercontent.com", "sub": "1234567890",
+                "iat": now, "exp": now + 600, "email": "someone@example.com"}
+        return jwt.encode({**base, **claims}, key, algorithm="RS256")
+
+    assert verifier(token()) == "1234567890"
+    assert verifier(token(iss="accounts.google.com")) == "1234567890"
+    for bad in (token(aud="someone-else"), token(iss="https://evil.example"), token(exp=now - 3600, iat=now - 7200),
+                token(key=other_key), "not.a.token"):
+        assert verifier(bad) is None
+
+    app = main.create_app(pilot_settings(tmp_path, sign_in="invite,google",
+                                         google_client_ids="web-client.apps.googleusercontent.com"),
+                          google_verifier=verifier)
+    client = TestClient(app)
+    assert client.get("/v1/auth/methods").json() == {"methods": ["google", "invite"]}
+    first = client.post("/v1/auth/google", json={"id_token": token()}).json()
+    second = client.post("/v1/auth/google", json={"id_token": token()}).json()   # a second phone, same account
+    assert first["device_id"] != second["device_id"]
+    assert client.post("/v1/auth/google", json={"id_token": token(aud="x" * 10)}).status_code == 401
+    with app.state.engine.begin() as c:
+        rows = c.execute(select(users)).mappings().all()
+    assert len(rows) == 1 and rows[0]["google_sub"] == "1234567890" and rows[0]["phone"] is None
+    assert "someone@example.com" not in json.dumps([dict(r) for r in rows], default=str)   # no email kept

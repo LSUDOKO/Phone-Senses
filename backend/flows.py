@@ -63,17 +63,21 @@ def get_or_create_user(conn, phone: str, now: int) -> dict:
 
 
 def display_name(user: dict) -> str:
-    return user.get("name") or user["phone"]
+    return user.get("name") or user.get("phone") or "Phone Senses"
 
 
-def delete_data(conn, phone: str) -> None:
-    """Everything about this number: as a user, and as someone's family member."""
-    if (user := user_by_phone(conn, phone)) is not None:
+def delete_data(conn, phone: str | None = None, user_id: int | None = None) -> None:
+    """Everything about this person: their account (by id, or by phone for the bot), and their number as someone's
+    family member. Invite and Google accounts have no phone number."""
+    user = user_by_id(conn, user_id) if user_id is not None else user_by_phone(conn, phone) if phone else None
+    if user is not None:
         conn.execute(verifications.delete().where(verifications.c.user_id == user["id"]))
         conn.execute(feedback.delete().where(feedback.c.user_id == user["id"]))
         conn.execute(family.delete().where(family.c.user_id == user["id"]))
         conn.execute(devices.delete().where(devices.c.user_id == user["id"]))
         conn.execute(users.delete().where(users.c.id == user["id"]))
+    if not phone:
+        return
     as_member = select(family.c.id).where(family.c.phone == phone)
     conn.execute(verifications.delete().where(verifications.c.member_id.in_(as_member)))
     conn.execute(family.delete().where(family.c.phone == phone))
@@ -142,6 +146,8 @@ def members(conn, user_id: int) -> list[dict]:
 def invite(conn, user: dict, name: str, phone: str, settings, now: int) -> dict:
     """An invite the USER sends from their own WhatsApp. The bot never writes to the member first: they
     opt in by sending the JOIN message from the link."""
+    if settings.whatsapp_transport == "off":         # members join by WhatsApp: not possible yet
+        raise FlowError("family.unavailable")
     name, phone = (name or "").strip()[:40], norm_phone(phone)
     if not name:
         raise FlowError("error.no_name")
@@ -186,6 +192,8 @@ def remove_member(conn, user_id: int, member_id: int) -> bool:
 # --- Kin Verify -----------------------------------------------------------------------------------
 
 def start_verify(conn, user: dict, member_id: int, transport, now: int) -> dict:
+    if transport is None:                            # WHATSAPP_TRANSPORT=off
+        raise FlowError("verify.unavailable")
     m = conn.execute(select(family).where(family.c.id == member_id, family.c.user_id == user["id"])).mappings().first()
     if not m or m["status"] != "active":
         raise FlowError("verify.no_member")

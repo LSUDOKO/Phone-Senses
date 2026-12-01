@@ -1,4 +1,4 @@
-"""Pilot metrics, counts only: `uv run --extra backend python -m backend.metrics [--days 30]` (reads DATABASE_URL).
+"""Pilot metrics, counts only: `uv run --group backend python -m backend.metrics [--days 30]` (reads DATABASE_URL).
 
 Nothing here touches message text, notes or phone numbers. Definitions:
 - scams_flagged: checks that ended danger or caution (app and WhatsApp bot).
