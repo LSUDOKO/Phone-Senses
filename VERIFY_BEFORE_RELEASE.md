@@ -4,29 +4,44 @@ Things that can't be checked from the code or the emulator, or that need a decis
 each with **who checked it and when**. "Pilot" items must be done before the first family (Play internal
 testing); the rest before a public release.
 
-Last updated: 30 November 2026.
+Last updated: 1 December 2026.
 
 ## 1. The release build, end to end over HTTPS (pilot)
 
-The R8-shrunk release build has only been smoke-tested on the emulator: it starts, shows Hindi, and handles
-an unreachable server without crashing. Each item below needs the release build talking to a backend over
-real HTTPS. **Status: not done.** It is waiting for the staging choice (Cloudflare Tunnel or a small hosted
-instance; see the latest status report). The backend's `ENV=staging` mode, with its `file` OTP and
-mock-WhatsApp stand-ins, is ready for it.
+**Done on 30 November 2026** (Claude, with the owner running the tunnel):
+- **Build:** the R8-shrunk, non-debuggable release build on the API 35 emulator.
+- **Backend:** the staging backend (`ENV=staging`, migrations at `0001`) on the owner's computer.
+- **Connection:** reached over **real HTTPS** through a Cloudflare quick tunnel; the certificate verified, and
+  plain http is refused by release builds.
+- **Result:** 0 crashes in `adb logcat -b crash` for the whole run.
 
-- [ ] Staging backend reachable over HTTPS with a valid public certificate.
-- [ ] **Sign-in:** the code arrives as a real SMS (on the emulator, through the staging SMS stand-in and
-      `adb emu sms send`) and **SMS Retriever fills it in** in the release build.
-- [ ] **Keystore signing:** after sign-in, signed requests succeed (backend log `200` on `/v1/consent`,
-      `/v1/check`…), and a request with a broken signature is refused.
-- [ ] **On-device OCR:** "Check a screenshot" with `tests/fixtures/screenshots/hi_bijli_scam.png` gives caution
-      and "threatens to cut your electricity", and the backend log shows only `/v1/check`, no image upload.
-- [ ] **Check anything:** text shared from another app gives a red result; "Was this right?" is sent.
-- [ ] **Kin Verify:** invite → JOIN → "Is it really them?" → amber, then red after "No, it's not me". Green after
-      "Yes, it's me".
-- [ ] **Pause:** an unknown call → the warning → the Pause screen with "Call <family>". (The payment-app
-      trigger can't be tested in a release build on the emulator, which has no UPI app; see section 3.)
-- [ ] R8 hasn't stripped anything needed: no crash in any of the above. Read `adb logcat -b crash`.
+- [x] Staging backend reachable over HTTPS with a valid public certificate. An unsigned request through the
+      tunnel got `401`, and `/docs` got `404`.
+- [x] **Sign-in:** the code was delivered as a real SMS (staging SMS stand-in → `adb emu sms send`), and **SMS
+      Retriever filled it in** in the release build. It matched the backend's code, and no code ever appeared
+      in an API response.
+- [x] **Keystore signing:** after sign-in, `/v1/consent`, `/v1/check`, `/v1/feedback`, `/v1/status` and
+      `/v1/family` all returned `200`. A request with the right device id and a forged signature returned
+      `401`.
+- [x] **On-device OCR:** "Check a screenshot" with `hi_bijli_scam.png` gave caution and "Threatens to cut your
+      electricity". The staging log shows only `POST /v1/check`, with **0** `/v1/check/image` uploads.
+- [x] **Check anything:** text shared from another app gave red, "This looks like a scam". "Was this right?
+      No" with a note was stored as the verdict, reason codes and note only.
+- [x] **Kin Verify:** invite → the son's JOIN through the tunnel's webhook (the bot confirmed it to him) →
+      amber "Not confirmed yet…" → green after "Yes, it's me" → on a new check, red after "No, it's not me".
+- [x] **Pause:** an unknown call raised a heads-up warning; tapping it opened "Wait a moment before you pay",
+      "A number that isn't in your contacts…", **Call Raju**, and "I'm sure. Continue".
+- [x] R8 stripped nothing needed: no crash anywhere above.
+- [ ] Still open: **the payment-app trigger** in a release build. The emulator has no UPI app, and the Chrome
+      stand-in exists only in debug builds. It's covered by the real-phone test (section 3).
+- [x] **The Docker image** (1 Dec 2026, local Docker 29.10):
+  - Built: 429 MB, runs as the non-root user `app`.
+  - Ran in **production pilot mode** against PostgreSQL 17: migrations reached `0002`; SMS sign-in and `/docs`
+    returned 404; an invite code made inside the container signed in once and got 401 the second time.
+  - **The backend tests passed inside the image** (48 of 48, against Postgres 17, using the image's own
+    Tesseract 5.5.0 with eng and hin).
+- [ ] **Repeat the release-app test on Render** once it's deployed (`DEPLOY_FREE.md`). The tunnel test used the
+      same code, but not Render's network, Neon, or the build Render makes.
 
 ## 2. People (pilot)
 
@@ -92,30 +107,38 @@ Once confirmed, move it to `PAYMENT_APPS`, and add any big bank app that's missi
 
 ## 5. Accounts, approvals and decisions (pilot)
 
-- [ ] **Hosting** for staging and the pilot: the owner's choice and cost.
+- [ ] **Free pilot hosting** set up by the owner as in `DEPLOY_FREE.md`:
+  - [ ] Render web service (Docker, Singapore) and Neon Postgres (Singapore).
+  - [ ] The keep-awake ping is working.
+  - [ ] Backups: the **private** `phone-senses-backups` repo is set up with its workflow and secrets, and
+        **one real backup has been downloaded, decrypted and restored** into a scratch database
+        (`tests/test_backup.py` proves the tool; this proves the setup).
+  - [ ] `SERVER_KEY` and the backup private key are stored in the owner's password manager. Losing
+        `SERVER_KEY` signs every phone out.
 - [ ] **DLT registration** for Indian SMS: entity, sender ID and the sign-in template (`backend/README.md`).
       Then a real `OtpProvider` (MSG91 or Firebase).
 - [ ] **WhatsApp templates** approved by Meta in English and Hindi (`docs/WHATSAPP_TEMPLATES.md`).
 - [ ] **Privacy policy** (`site/privacy.html`): yellow blanks filled in (operator, contact, grievance officer,
-      SMS and hosting providers), reviewed by a lawyer, and published at a public URL.
+      SMS provider), reviewed by a lawyer, and published at a public URL. Hosting is filled in: Render and Neon,
+      Singapore, with encrypted backups on GitHub.
 - [ ] **Play Console:**
   - Data Safety, answering the DECIDE rows in `android/PLAY_DATA_SAFETY.md`.
   - The declarations for the foreground service (`specialUse`), Usage access and notification access
     (`android/PLAY_POLICY_NOTES.md`).
   - An internal testing track with the testers' emails.
-- [ ] **Crash reporting:** the owner's choice (options in the latest status report). Update the Data Safety
-      "Crash logs" row and the privacy policy to match.
+- [x] **Crash reporting:** decided, Play Console Android vitals only, with no SDK. The Data Safety "Crash
+      logs" row (not collected) and the privacy policy already match.
 - [ ] **Adults only:** the privacy policy says 18+. Confirm this with the lawyer (the DPDP Act's rules for
       children).
-- [ ] **Database migrations:** the schema changed during the pilot work (feedback, metrics, user status
-      columns), and the backend still uses `create_all`. Add Alembic before the first real deployment, so
-      later changes don't need a fresh database.
+- [x] **Database migrations:** Alembic, run on every start (so on every deploy). A test checks that the
+      migrations build exactly the models. Every schema change needs a new revision:
+      `python -m backend.migrate revision "what changed"`.
 
 ## 6. Hermes plugin users (before merging to `main`)
 
 - [ ] `hermes plugins doctor plugin --ci` passes.
 - [ ] `hermes plugins validate plugin --install-deps` passes, with warnings reviewed.
-- [ ] The owner approves the PR `kinward-foundation` → `main`.
+- [ ] The owner approves the PRs into `main`.
 - [ ] After merging: the catalog entry's commit sha is updated before any catalog PR.
 
 ## 7. Builds (public release)

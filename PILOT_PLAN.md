@@ -40,7 +40,8 @@ Everything in [`VERIFY_BEFORE_RELEASE.md`](VERIFY_BEFORE_RELEASE.md) marked "bef
 - The privacy policy published with the blanks filled in.
 - The Hindi review.
 - The release build tested end to end.
-- A crash-reporting decision.
+- The free pilot hosting set up as in [`DEPLOY_FREE.md`](DEPLOY_FREE.md): Render, Neon, the keep-awake ping
+  and weekly encrypted backups, with one restore tried.
 
 Also prepare:
 - [ ] A participant information sheet and consent form in English and Hindi: what's collected (link the privacy
@@ -65,7 +66,7 @@ Also prepare:
 
 ### Counts from the backend
 
-`uv run --extra backend python -m backend.metrics --days 42` prints a report. It holds counts only: no message
+`uv run --group backend python -m backend.metrics --days 42` prints a report. It holds counts only: no message
 text, notes or phone numbers. Definitions are in `backend/metrics.py`.
 
 | Metric | What it tells us |
@@ -125,14 +126,17 @@ Report only what families tell us, with their consent.
   tell the affected families.
 - **Someone wants to leave:** Settings → Delete my data, then uninstall. Confirm with them that it's done.
 
-## Crash reporting (decision pending)
+## Crash reporting (decided: Play Console only)
 
-The app has no crash reporter today. Play Console's Android vitals show crashes for users who share
-diagnostics with Google, with no code needed. The options for more detail are in the latest status report;
-the choice is the owner's.
+The app has no crash-reporting SDK. During the pilot, crashes come from **Play Console → Android vitals**,
+which shows crashes and ANRs for testers who share usage and diagnostics with Google, with no code and no
+extra data collection. During check-in calls, also ask "Did the app ever close by itself?", because vitals
+only cover testers who opted in.
 
 ## Costs to confirm before starting
 
-Hosting (see the options in the latest status report), a domain, SMS (DLT registration and per-SMS cost from
-the chosen provider), and WhatsApp (Meta charges per business-initiated template; check current India rates).
-Plus any thank-you gift for families.
+- **Hosting: ₹0.** Render's free web service and Neon's free Postgres, both in Singapore, plus GitHub Actions
+  for the keep-awake ping and backups. Moving to a paid India server later: [`MOVE_TO_PAID.md`](MOVE_TO_PAID.md).
+- **SMS:** DLT registration and the per-SMS cost from the chosen provider.
+- **WhatsApp:** Meta charges per business-initiated template. Check current India rates.
+- **Any thank-you gift for families.**
