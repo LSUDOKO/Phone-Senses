@@ -33,6 +33,10 @@ class Transaction:
 
 
 I = re.IGNORECASE
+# Safety advice inside a real debit alert ("Never share OTP/PIN", "Bank never asks for OTP") is cut
+# before the OTP check, so those alerts are not mistaken for OTP messages.
+ADVICE = re.compile(r"\b(?:never|do\s+not|don'?t|not\s+to)\s+(?:share|disclose|tell|give)\b[^.!\n]*|"
+                    r"\bnever\s+asks?\b[^.!\n]*", I)
 IGNORE = [
     re.compile(r"\b(otp|one[\s-]?time\s+password|verification\s+code)\b", I),
     re.compile(r"\b(failed|declined|unsuccessful|not\s+successful|could\s+not\s+be\s+processed)\b", I),
@@ -165,7 +169,7 @@ def parse(sender: str, ts: int, body: str) -> Transaction | None:
         return None
     if bank_from_sender(sender) is None:   # banks use sender ids (AX-HDFCBK); people's texts are not transactions
         return None
-    if any(rx.search(body) for rx in IGNORE):
+    if any(rx.search(ADVICE.sub(" ", body)) for rx in IGNORE):
         return None
     d, c = DEBIT.search(body), CREDIT.search(body)
     if not d and not c:

@@ -124,7 +124,7 @@ Upcoming dues read from inbox SMS of the last 60 days: electricity, water, gas, 
 postpaid bills, credit card statements ("total amount due ... due date"), loan EMIs and insurance
 premiums. Args: `days_ahead` (default 30), `include_overdue` (default true, up to 30 days past due).
 Returns biller, kind, amount, due date, days left and status (upcoming, due_today, overdue, no_date),
-soonest first, plus the total. Parser: `parsers/bills.py` (pure).
+soonest first, plus the total. Parser: `kinward_core/parsers/bills.py` (pure).
 - The newest bill SMS per biller is its current bill (this month's statement replaces last month's;
   an undated reminder keeps the earlier due date).
 - Payment confirmations ("thank you for your payment", "payment received", "paid successfully",
@@ -141,7 +141,7 @@ Statuses: ordered, shipped, out_for_delivery, delivered, failed_attempt, cancell
 a short item hint, order or tracking id and ETA text when present, and the last update time. Updates
 are grouped per order (same merchant and same order id, or same item; id-less updates join the shop's
 latest order) and keep the latest status. Args: `days` (default 7), `active_only` (default false).
-Parser: `parsers/deliveries.py` (pure). Scam "parcel held, pay a fee" texts are ignored.
+Parser: `kinward_core/parsers/deliveries.py` (pure). Scam "parcel held, pay a fee" texts are ignored.
 - Accept: the mock phone shows the Amazon phone case as out for delivery (shipped SMS + notification
   merged by order id), Swiggy and Delhivery out for delivery, Flipkart and the Amazon cable delivered.
 
