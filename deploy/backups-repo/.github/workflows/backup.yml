@@ -1,0 +1,46 @@
+# Weekly encrypted backup of the Phone Senses database. This file belongs in the PRIVATE repository
+# phone-senses-backups (copy it there; it does nothing inside the public code repository). See DEPLOY_FREE.md.
+#
+# pg_dump runs here and the dump is encrypted to the owner's age PUBLIC key (secret BACKUP_AGE_RECIPIENT) before
+# it is stored as an artifact of this private repository. Only the owner's private key, kept offline, opens it.
+# The backup tool itself comes from the public code repository (no secrets there).
+name: backup
+
+on:
+  schedule:
+    - cron: "37 21 * * 0"   # Sunday 21:37 UTC = Monday 03:07 IST (off the top of the hour)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Get the backup tool from the public code repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.CODE_REPO || 'LSUDOKO/Phone-Senses' }}
+          ref: ${{ vars.CODE_REF || 'main' }}
+      - name: PostgreSQL client (pg_dump must be at least the server's major version; set vars.PG_MAJOR)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q "postgresql-client-${PG_MAJOR}"
+        env:
+          PG_MAJOR: ${{ vars.PG_MAJOR || '17' }}
+      - uses: astral-sh/setup-uv@v5
+      - name: Dump and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          PG_MAJOR: ${{ vars.PG_MAJOR || '17' }}
+        run: PATH="/usr/lib/postgresql/${PG_MAJOR}/bin:$PATH" uv run --group backup python -m backend.backup dump --out backups
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-senses-backup-${{ github.run_number }}
+          path: backups/*.age
+          retention-days: ${{ vars.RETENTION_DAYS || 90 }}
+          if-no-files-found: error

@@ -194,7 +194,7 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
     var lang by rememberSaveable { mutableStateOf(store.lang.ifEmpty { "en" }) }
     fun first() = when {
         store.lang.isEmpty() -> "lang"
-        store.deviceId == null -> "phone"
+        store.deviceId == null -> "signin"
         !store.consented -> "consent"
         else -> "home"
     }
@@ -221,8 +221,15 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
         try {
             block()
         } catch (e: ApiError) {
-            if (e.status == 401 && store.deviceId != null && screen != "code") { store.clear(); store.lang = lang; screen = "phone" }
-            error = e.body?.optString("message")?.takeIf { it.isNotEmpty() } ?: t(if (screen == "code") "error_code" else "error_network")
+            if (e.status == 401 && store.deviceId != null && screen !in setOf("code", "signin")) {
+                store.clear(); store.lang = lang; screen = "signin"
+            }
+            error = when {
+                e.status == 429 -> t("error_wait")
+                e.status == 401 && screen == "signin" -> t("error_invite")
+                e.status == 401 && screen == "code" -> t("error_code")
+                else -> e.body?.optString("message")?.takeIf { it.isNotEmpty() } ?: t("error_network")
+            }
         } catch (e: IOException) {
             error = t("error_network")
         } catch (e: Exception) {          // never crash in front of the person: say so calmly
@@ -241,6 +248,47 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
                 Body("Choose your language / अपनी भाषा चुनें")
                 BigButton("English", { lang = "en"; store.lang = "en"; screen = first() })
                 BigButton("हिंदी", { lang = "hi"; store.lang = "hi"; screen = first() })
+            }
+
+            "signin" -> {
+                var methods by remember { mutableStateOf<Set<String>?>(null) }
+                var code by rememberSaveable { mutableStateOf("") }
+                fun signedIn(out: JSONObject) {
+                    store.deviceId = out.getString("device_id")
+                    store.saveDeviceSecret(out.getString("device_secret"))
+                    store.prefs.edit().putBoolean("name_needed", out.optBoolean("name_needed")).apply()
+                    screen = "consent"
+                }
+                LaunchedEffect(Unit) {
+                    go {
+                        val list = api.call("GET", "/v1/auth/methods", signed = false).getJSONArray("methods")
+                        methods = List(list.length()) { list.getString(it) }.toSet()
+                    }
+                }
+                Page(t("signin_title"), null, lang) {
+                    val m = methods
+                    if (m == null) {
+                        if (error != null) BigButton(t("try_again"), { screen = "lang"; screen = "signin" }, primary = false)
+                    } else {
+                        if ("invite" in m) {
+                            Body(t("invite_hint"))
+                            Field(code, { code = it.uppercase().take(20) }, t("invite_label"), tag = "invite")
+                            BigButton(t("continue"), {
+                                go { signedIn(api.call("POST", "/v1/auth/invite", JSONObject().put("code", code), signed = false)) }
+                            }, enabled = !busy && code.count { it.isLetterOrDigit() } >= 12)
+                        }
+                        if ("google" in m && GoogleSignIn.available) {
+                            BigButton(t("google_signin"), {
+                                go {
+                                    val token = GoogleSignIn.idToken(context)
+                                    signedIn(api.call("POST", "/v1/auth/google", JSONObject().put("id_token", token), signed = false))
+                                }
+                            }, primary = "invite" !in m, enabled = !busy)
+                        }
+                        if ("sms" in m) TextButton({ error = null; screen = "phone" }) { Text(t("phone_instead"), fontSize = 18.sp) }
+                    }
+                    error?.let { Body(it) }
+                }
             }
 
             "phone" -> {
@@ -272,7 +320,7 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
                                 .put("phone", store.prefs.getString("phone", "")).put("code", code), signed = false)
                             store.deviceId = out.getString("device_id")
                             store.saveDeviceSecret(out.getString("device_secret"))
-                            store.prefs.edit().remove("dev_code").apply()
+                            store.prefs.edit().remove("dev_code").putBoolean("name_needed", out.optBoolean("name_needed")).apply()
                             screen = "consent"
                         }
                     }, enabled = !busy && code.length == 6)
@@ -286,14 +334,15 @@ fun App(store: Store, api: Api, speaker: Speaker, incoming: Incoming?, onFinish:
                 LaunchedEffect(lang) { go { disclosure = api.get("/v1/consent?lang=$lang").getString("disclosure") } }
                 Page(t("consent_title"), null, lang) {
                     Body(disclosure, Modifier.testTag("disclosure"))
-                    Field(name, { name = it.take(40) }, t("name_label"), tag = "name")
+                    val nameNeeded = store.prefs.getBoolean("name_needed", false)
+                    Field(name, { name = it.take(40) }, t(if (nameNeeded) "name_required_label" else "name_label"), tag = "name")
                     BigButton(t("agree"), {
                         go {
                             api.post("/v1/consent", JSONObject().put("agree", true).put("lang", lang).put("name", name))
                             store.consented = true
                             screen = if (incoming?.text != null || incoming?.image != null) "check" else "home"
                         }
-                    }, enabled = !busy && disclosure.isNotEmpty())
+                    }, enabled = !busy && disclosure.isNotEmpty() && (!nameNeeded || name.isNotBlank()))
                     error?.let { Body(it) }
                 }
             }

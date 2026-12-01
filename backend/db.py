@@ -14,7 +14,10 @@ metadata = MetaData()
 users = Table(
     "users", metadata,
     Column("id", Integer, primary_key=True),
-    Column("phone", String(20), unique=True, nullable=False),
+    # The phone number is set only when it was verified: by an SMS code, or by WhatsApp (the bot). Accounts
+    # made with a pilot invite code or Google have none, so they can never merge with a WhatsApp identity.
+    Column("phone", String(20), unique=True),
+    Column("google_sub", String(64), unique=True),   # Google's stable account id; no email is stored
     Column("name", String(40)),                  # what family calls them ("Mummy"), shown in Kin Verify
     Column("lang", String(5), nullable=False, default="en"),
     Column("consent_at", Integer),               # server processing disclosed and agreed
@@ -26,6 +29,18 @@ users = Table(
     Column("auto_protect", Boolean),
     Column("call_warnings", Boolean),
     Column("payment_warnings", Boolean),
+)
+# Pilot sign-in: single-use invite codes, created by the owner (python -m backend.invites). Only a keyed hash
+# of each code is stored.
+invite_codes = Table(
+    "invite_codes", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("code_hash", String(64), unique=True, nullable=False),
+    Column("label", String(60)),                      # who it was given to, e.g. "Sharma family" (optional)
+    Column("created_at", Integer, nullable=False),
+    Column("expires_at", Integer, nullable=False),
+    Column("used_at", Integer),
+    Column("user_id", Integer),
 )
 otp_challenges = Table(
     "otp_challenges", metadata,

@@ -29,7 +29,7 @@ when demand justifies the cost (see `PILOT_PLAN.md`).
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
 git clone https://github.com/LSUDOKO/Phone-Senses.git && cd Phone-Senses
-sudo docker build -t phone-senses .
+sudo docker build -f backend/Dockerfile -t phone-senses .
 ```
 If you chose Postgres on the server:
 ```bash
@@ -43,8 +43,8 @@ The major version must be at least Neon's.
 now on, and no new data is written.
 
 **3. Copy the data (about 5 minutes).** Either:
-- **Restore from a fresh encrypted backup:** GitHub → Actions → backup → Run workflow, download it, and copy
-  the `.age` file and your key to the server for this step only.
+- **Restore from a fresh encrypted backup:** `phone-senses-backups` → Actions → backup → Run workflow,
+  download it, and copy the `.age` file and your key to the server for this step only.
 - **Copy directly, without the encrypt step:**
 
 ```bash
@@ -83,9 +83,10 @@ sudo docker run -d --name caddy --network host --restart unless-stopped -v caddy
   testers get it from Play.
 - **Keep-awake:** turn off the cron-job.org job and delete the `BACKEND_URL` GitHub variable. A paid server
   doesn't sleep.
-- **Backups:** update the `BACKUP_DATABASE_URL` secret. A database on the server must be reachable from GitHub
-  for the workflow, so instead run `python -m backend.backup dump` from cron **on the server** and copy the
-  encrypted file off it, for example `rclone` to your own Drive. Never keep only one copy on the same server.
+- **Backups:** in the private `phone-senses-backups` repo, update the `BACKUP_DATABASE_URL` secret. A
+  database on the server must be reachable from GitHub for the workflow, so instead run
+  `python -m backend.backup dump` from cron **on the server** and copy the encrypted file off it, for example
+  `rclone` to your own Drive or a commit to the private repo. Never keep only one copy on the same server.
 
 **7. Check (about 5 minutes).** On a test phone:
 - sign in;

@@ -34,8 +34,14 @@ Last updated: 1 December 2026.
 - [x] R8 stripped nothing needed: no crash anywhere above.
 - [ ] Still open: **the payment-app trigger** in a release build. The emulator has no UPI app, and the Chrome
       stand-in exists only in debug builds. It's covered by the real-phone test (section 3).
-- [ ] **Repeat on Render** once it's deployed (`DEPLOY_FREE.md`). The tunnel test used the same code, but not
-      Render, Neon or the Docker image.
+- [x] **The Docker image** (1 Dec 2026, local Docker 29.10):
+  - Built: 429 MB, runs as the non-root user `app`.
+  - Ran in **production pilot mode** against PostgreSQL 17: migrations reached `0002`; SMS sign-in and `/docs`
+    returned 404; an invite code made inside the container signed in once and got 401 the second time.
+  - **The backend tests passed inside the image** (48 of 48, against Postgres 17, using the image's own
+    Tesseract 5.5.0 with eng and hin).
+- [ ] **Repeat the release-app test on Render** once it's deployed (`DEPLOY_FREE.md`). The tunnel test used the
+      same code, but not Render's network, Neon, or the build Render makes.
 
 ## 2. People (pilot)
 
@@ -104,8 +110,9 @@ Once confirmed, move it to `PAYMENT_APPS`, and add any big bank app that's missi
 - [ ] **Free pilot hosting** set up by the owner as in `DEPLOY_FREE.md`:
   - [ ] Render web service (Docker, Singapore) and Neon Postgres (Singapore).
   - [ ] The keep-awake ping is working.
-  - [ ] Backups: weekly backups are enabled, and **one real backup has been downloaded, decrypted and
-        restored** into a scratch database (`tests/test_backup.py` proves the tool; this proves the setup).
+  - [ ] Backups: the **private** `phone-senses-backups` repo is set up with its workflow and secrets, and
+        **one real backup has been downloaded, decrypted and restored** into a scratch database
+        (`tests/test_backup.py` proves the tool; this proves the setup).
   - [ ] `SERVER_KEY` and the backup private key are stored in the owner's password manager. Losing
         `SERVER_KEY` signs every phone out.
 - [ ] **DLT registration** for Indian SMS: entity, sender ID and the sign-in template (`backend/README.md`).
@@ -131,7 +138,7 @@ Once confirmed, move it to `PAYMENT_APPS`, and add any big bank app that's missi
 
 - [ ] `hermes plugins doctor plugin --ci` passes.
 - [ ] `hermes plugins validate plugin --install-deps` passes, with warnings reviewed.
-- [ ] The owner approves the PR `kinward-foundation` → `main`.
+- [ ] The owner approves the PRs into `main`.
 - [ ] After merging: the catalog entry's commit sha is updated before any catalog PR.
 
 ## 7. Builds (public release)
