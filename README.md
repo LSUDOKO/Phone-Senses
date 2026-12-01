@@ -104,7 +104,7 @@ The app's **Money was taken** button has a "Call 1930" button and these steps, a
 
 ## For developers
 
-Phone Senses is four parts in one repository. They share one decision engine.
+Phone Senses is five parts in one repository. They share one decision engine.
 
 | Part | What it is | Start here |
 |---|---|---|
@@ -112,6 +112,7 @@ Phone Senses is four parts in one repository. They share one decision engine.
 | **Backend and WhatsApp bot** (`backend/`) | FastAPI with SQLite (dev) or Postgres. Signed app API, signed WhatsApp webhook, mock WhatsApp transport and dev OTP provider, Tesseract OCR for the bot. | [`backend/README.md`](backend/README.md), [`docs/WHATSAPP_TEMPLATES.md`](docs/WHATSAPP_TEMPLATES.md) |
 | **Decision engine** (`plugin/kinward_core/`) | Standard library only. Scam and link checks, OTP and UPI parsers, typed decisions with the act-or-escalate cascade, the Kin Verify state machine, Pause rules, and every sentence in English and Hindi. | [`docs/04-architecture.md`](docs/04-architecture.md) |
 | **Hermes Agent plugin** (`plugin/`, `phone_helper/`) | The original Phone Senses: your Android phone's senses for [Hermes Agent](https://hermes-agent.nousresearch.com) through Termux:API, with a live scam tripwire, and rules, fingerprint countersign, a code vault and receipts for every agent. | [`docs/hermes-plugin.md`](docs/hermes-plugin.md) |
+| **MCP server and Claude Code plugin** (`mcp_server/`, `.claude-plugin/`) | The same `phone_*` tools as the Hermes plugin for Claude and other MCP clients, locally or over a Cloudflare tunnel. Tools that send, call or reveal anything ask first, by MCP elicitation or the client's own prompt. The phone helper installs with `pip install phone-senses`. | [`docs/hermes-plugin.md`](docs/hermes-plugin.md) |
 
 Deploying for ₹0 (Render + Neon, Singapore): [`DEPLOY_FREE.md`](DEPLOY_FREE.md); later to a paid India server:
 [`MOVE_TO_PAID.md`](MOVE_TO_PAID.md). Pilot: [`PILOT_PLAN.md`](PILOT_PLAN.md), the setup guides ([English](docs/pilot/SETUP_GUIDE.en.md),
@@ -124,7 +125,7 @@ Agents (design only): [`docs/AGENT_LAYER.md`](docs/AGENT_LAYER.md).
 # Backend (dev: sign-in codes come back to the app; WhatsApp messages go to an in-memory mock)
 cp .env.example .env           # set SERVER_KEY (32+ random characters)
 set -a; . ./.env; set +a
-uv run --extra backend uvicorn backend.main:app --port 8000
+uv run --group backend uvicorn backend.main:app --port 8000
 
 # Android app on an emulator (JDK 17, Android SDK 35); it reaches the host at 10.0.2.2:8000
 cd android && ./gradlew :app:installDebug
@@ -133,7 +134,7 @@ cd android && ./gradlew :app:installDebug
 ### Tests
 
 ```bash
-uv run --extra backend --extra dev python -m pytest            # Python: engine, backend, bot, plugin
+uv run --group backend --group dev python -m pytest            # Python: engine, backend, bot, plugin
 cd android && ./gradlew :app:testDebugUnitTest                  # Android JVM tests
 ./gradlew :app:connectedDebugAndroidTest -Pphonesenses.webhookSecret=<WHATSAPP_APP_SECRET>   # on an emulator
 ```

@@ -1,7 +1,7 @@
 """Migrations by hand (they also run on every start):
 
-    uv run --extra backend python -m backend.migrate             # upgrade the DATABASE_URL database to head
-    uv run --extra backend python -m backend.migrate revision "add x"   # new revision from the model changes
+    uv run --group backend python -m backend.migrate             # upgrade the DATABASE_URL database to head
+    uv run --group backend python -m backend.migrate revision "add x"   # new revision from the model changes
 """
 from __future__ import annotations
 

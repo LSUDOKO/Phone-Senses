@@ -10,7 +10,7 @@ services:
     runtime: docker
     plan: free
     region: singapore            # can't be changed later; Neon's closest region is Singapore too
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./backend/Dockerfile   # the root Dockerfile is the mock-helper image
     dockerContext: .
     healthCheckPath: /health     # never touches the database
     autoDeployTrigger: commit

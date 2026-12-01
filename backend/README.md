@@ -7,7 +7,7 @@ This is the server behind the Android app and the WhatsApp bot. It is built with
 ```bash
 cp .env.example .env              # set SERVER_KEY; the rest has dev defaults
 set -a; . ./.env; set +a
-uv run --extra backend uvicorn backend.main:app --reload --port 8000
+uv run --group backend uvicorn backend.main:app --reload --port 8000
 ```
 
 - In dev, sign-in codes are returned to the app as `dev_code`, because the emulator gets no SMS.
@@ -17,7 +17,7 @@ uv run --extra backend uvicorn backend.main:app --reload --port 8000
 Tests (with screenshot OCR when Tesseract with `eng` and `hin` data is installed):
 
 ```bash
-uv run --extra backend --extra dev python -m pytest
+uv run --group backend --group dev python -m pytest
 ```
 
 ## Before real users: Indian SMS needs DLT registration
@@ -107,5 +107,5 @@ isn't set, every webhook call is refused.
 - **No migrations yet** (`create_all`). Add Alembic before the first schema change in prod.
 - **Postgres:** the backend tests pass on PostgreSQL 16.2. That run used a throwaway local server from
   `pgserver`; production has not been tested yet. To repeat it, point the tests at an empty database:
-  `TEST_DATABASE_URL=postgresql+psycopg://… uv run --extra backend --extra postgres --extra dev python -m pytest tests/test_backend.py`
+  `TEST_DATABASE_URL=postgresql+psycopg://… uv run --group backend --group postgres --group dev python -m pytest tests/test_backend.py`
   (the tests drop and recreate the tables).

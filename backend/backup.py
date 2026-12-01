@@ -1,8 +1,8 @@
 """Encrypted database backups: pg_dump, encrypted to an age public key. Only the owner's private key can open them.
 
-    uv run --extra backup python -m backend.backup keygen  --key-out ~/phone-senses-backup.key   # once, offline
-    uv run --extra backup python -m backend.backup dump    --url "$DATABASE_URL" --to age1... --out backups/
-    uv run --extra backup python -m backend.backup restore --url "$TARGET_URL" --key ~/phone-senses-backup.key FILE
+    uv run --group backup python -m backend.backup keygen  --key-out ~/phone-senses-backup.key   # once, offline
+    uv run --group backup python -m backend.backup dump    --url "$DATABASE_URL" --to age1... --out backups/
+    uv run --group backup python -m backend.backup restore --url "$TARGET_URL" --key ~/phone-senses-backup.key FILE
 
 The files are standard age files: `age -d -i KEY FILE | pg_restore ...` works too. Needs `pg_dump`/`pg_restore`
 at least as new as the server (Neon: PostgreSQL 17). The private key must never be stored next to the backups.
