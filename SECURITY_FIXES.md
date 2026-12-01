@@ -2,7 +2,7 @@
 
 Every issue below has a regression test in `tests/test_security_regressions.py`. That file only uses
 APIs that already existed at commit `bcfb297` (the state before the review), so it was run there first to
-show each bug reproducing, then on branch `kinward-foundation` after the fixes.
+show each bug reproducing, then again after the fixes.
 
 | Run | Result |
 |---|---|
