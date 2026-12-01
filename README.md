@@ -81,19 +81,30 @@ The app's **Money was taken** button has a "Call 1930" button and these steps, a
 
 ## Your data
 
-- **Kept until you delete it:** your mobile number, the name your family calls you (optional), your
-  language, and your family list.
-- **Kept for 24 hours, then deleted automatically:** Kin Verify questions and answers.
-- **Never stored:** the text of messages you check, your screenshots, your sign-in codes (only a scrambled
-  check value, for 5 minutes).
+- **Kept until you delete it:**
+  - your mobile number;
+  - the name your family calls you (optional);
+  - your language;
+  - your family list;
+  - when you last used Phone Senses, and which optional protections are on (on/off only).
+- **Kept for 24 hours, then deleted automatically:**
+  - Kin Verify questions and answers;
+  - your "Was this right?" answers, with your optional note.
+- **Never stored:**
+  - the text of messages you check;
+  - your screenshots;
+  - your sign-in codes (only a scrambled check value is kept, for 5 minutes).
+- **Anonymous daily totals** (for example "120 messages checked today") measure the pilot; they aren't linked
+  to anyone.
 - **Before anything goes to our server,** the app tells you what and why, and waits for "I agree".
 - **To delete everything:** Settings → **Delete my data**. On WhatsApp, send `DELETE`.
+- **Full privacy policy (draft):** [`site/privacy.html`](site/privacy.html).
 
 ---
 
 ## For developers
 
-Phone Senses is four parts in one repository. They share one decision engine.
+Phone Senses is five parts in one repository. They share one decision engine.
 
 | Part | What it is | Start here |
 |---|---|---|
@@ -101,8 +112,12 @@ Phone Senses is four parts in one repository. They share one decision engine.
 | **Backend and WhatsApp bot** (`backend/`) | FastAPI with SQLite (dev) or Postgres. Signed app API, signed WhatsApp webhook, mock WhatsApp transport and dev OTP provider, Tesseract OCR for the bot. | [`backend/README.md`](backend/README.md), [`docs/WHATSAPP_TEMPLATES.md`](docs/WHATSAPP_TEMPLATES.md) |
 | **Decision engine** (`plugin/kinward_core/`) | Standard library only. Scam and link checks, OTP and UPI parsers, typed decisions with the act-or-escalate cascade, the Kin Verify state machine, Pause rules, and every sentence in English and Hindi. | [`docs/04-architecture.md`](docs/04-architecture.md) |
 | **Hermes Agent plugin** (`plugin/`, `phone_helper/`) | The original Phone Senses: your Android phone's senses for [Hermes Agent](https://hermes-agent.nousresearch.com) through Termux:API, with a live scam tripwire, and rules, fingerprint countersign, a code vault and receipts for every agent. | [`docs/hermes-plugin.md`](docs/hermes-plugin.md) |
+| **MCP server and Claude Code plugin** (`mcp_server/`, `.claude-plugin/`) | The same `phone_*` tools as the Hermes plugin for Claude and other MCP clients, locally or over a Cloudflare tunnel. Tools that send, call or reveal anything ask first, by MCP elicitation or the client's own prompt. The phone helper installs with `pip install phone-senses`. | [`docs/hermes-plugin.md`](docs/hermes-plugin.md) |
 
-What's next for agents: [`docs/AGENT_LAYER.md`](docs/AGENT_LAYER.md) (design only).
+Deploying for ₹0 (Render + Neon, Singapore): [`DEPLOY_FREE.md`](DEPLOY_FREE.md); later to a paid India server:
+[`MOVE_TO_PAID.md`](MOVE_TO_PAID.md). Pilot: [`PILOT_PLAN.md`](PILOT_PLAN.md), the setup guides ([English](docs/pilot/SETUP_GUIDE.en.md),
+[हिंदी](docs/pilot/SETUP_GUIDE.hi.md)), [`android/PLAY_DATA_SAFETY.md`](android/PLAY_DATA_SAFETY.md).
+Agents (design only): [`docs/AGENT_LAYER.md`](docs/AGENT_LAYER.md).
 
 ### Run it locally
 
@@ -110,7 +125,7 @@ What's next for agents: [`docs/AGENT_LAYER.md`](docs/AGENT_LAYER.md) (design onl
 # Backend (dev: sign-in codes come back to the app; WhatsApp messages go to an in-memory mock)
 cp .env.example .env           # set SERVER_KEY (32+ random characters)
 set -a; . ./.env; set +a
-uv run --extra backend uvicorn backend.main:app --port 8000
+uv run --group backend uvicorn backend.main:app --port 8000
 
 # Android app on an emulator (JDK 17, Android SDK 35); it reaches the host at 10.0.2.2:8000
 cd android && ./gradlew :app:installDebug
@@ -119,14 +134,14 @@ cd android && ./gradlew :app:installDebug
 ### Tests
 
 ```bash
-uv run --extra backend --extra dev python -m pytest            # Python: engine, backend, bot, plugin
+uv run --group backend --group dev python -m pytest            # Python: engine, backend, bot, plugin
 cd android && ./gradlew :app:testDebugUnitTest                  # Android JVM tests
 ./gradlew :app:connectedDebugAndroidTest -Pphonesenses.webhookSecret=<WHATSAPP_APP_SECRET>   # on an emulator
 ```
 
 **Latest results:**
-- Python: 381 passed, 1 expected failure (a documented OTP-detection limit). The backend tests also pass
-  on PostgreSQL 16.
+- Python: 431 passed, 1 expected failure (a documented OTP-detection limit), 1 skipped (the backup test, which needs a local Postgres). The backend tests also pass
+  on PostgreSQL 16, and inside the backend Docker image against PostgreSQL 17. GitHub runs the tests on Python 3.11 and 3.13.
 - Android: 6 JVM tests, and 8 instrumented tests on an API 35 emulator. The instrumented tests run
   onboarding → Check anything → family invite → Kin Verify amber, then red, end to end; they also cover
   the Keystore migration and auto-protect.
@@ -139,7 +154,9 @@ template (its text is in `backend/otp.py`), then plug a provider such as MSG91 o
 `OtpProvider` interface. Details: [`backend/README.md`](backend/README.md).
 
 WhatsApp messages the bot starts itself need **Meta-approved templates**, drafted in English and Hindi in
-[`docs/WHATSAPP_TEMPLATES.md`](docs/WHATSAPP_TEMPLATES.md).
+[`docs/WHATSAPP_TEMPLATES.md`](docs/WHATSAPP_TEMPLATES.md). What each message costs, and a free in-app fallback for
+Kin Verify: [`docs/WHATSAPP_COSTS.md`](docs/WHATSAPP_COSTS.md). The free pilot signs people in with single-use invite
+codes instead of SMS (`backend/README.md`).
 
 ### Rules the code follows
 

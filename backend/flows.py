@@ -14,7 +14,7 @@ from kinward_core.decision import Decision
 from sqlalchemy import select
 
 from . import ocr
-from .db import devices, family, otp_challenges, users, verifications
+from .db import count, devices, family, feedback, otp_challenges, users, verifications
 
 PHONE = re.compile(r"[1-9]\d{7,14}")
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
@@ -63,16 +63,21 @@ def get_or_create_user(conn, phone: str, now: int) -> dict:
 
 
 def display_name(user: dict) -> str:
-    return user.get("name") or user["phone"]
+    return user.get("name") or user.get("phone") or "Phone Senses"
 
 
-def delete_data(conn, phone: str) -> None:
-    """Everything about this number: as a user, and as someone's family member."""
-    if (user := user_by_phone(conn, phone)) is not None:
+def delete_data(conn, phone: str | None = None, user_id: int | None = None) -> None:
+    """Everything about this person: their account (by id, or by phone for the bot), and their number as someone's
+    family member. Invite and Google accounts have no phone number."""
+    user = user_by_id(conn, user_id) if user_id is not None else user_by_phone(conn, phone) if phone else None
+    if user is not None:
         conn.execute(verifications.delete().where(verifications.c.user_id == user["id"]))
+        conn.execute(feedback.delete().where(feedback.c.user_id == user["id"]))
         conn.execute(family.delete().where(family.c.user_id == user["id"]))
         conn.execute(devices.delete().where(devices.c.user_id == user["id"]))
         conn.execute(users.delete().where(users.c.id == user["id"]))
+    if not phone:
+        return
     as_member = select(family.c.id).where(family.c.phone == phone)
     conn.execute(verifications.delete().where(verifications.c.member_id.in_(as_member)))
     conn.execute(family.delete().where(family.c.phone == phone))
@@ -82,7 +87,37 @@ def delete_data(conn, phone: str) -> None:
 # --- Check anything ------------------------------------------------------------------------------
 
 def result(d: Decision, lang: str) -> dict:
-    return {**d.to_dict(), **decision.explain(d, lang)}
+    """The verdict in words, plus its reason codes (feedback names them, never the message)."""
+    return {**d.to_dict(), "reason_codes": list(d.reasons), **decision.explain(d, lang)}
+
+
+def counted(conn, res: dict, channel: str, now: int) -> dict:
+    count(conn, f"check:{res['verdict']}", now)
+    count(conn, f"check_channel:{channel}", now)
+    return res
+
+
+FEEDBACK_VERDICTS = set(decision.VERDICTS)
+
+
+def save_feedback(conn, user: dict, verdict: str, right: bool, reason_codes: list[str], note: str | None,
+                  now: int) -> None:
+    """'Was this right?' Counts go to the pilot metrics; the row (with the optional note) is short-lived."""
+    if verdict not in FEEDBACK_VERDICTS:
+        raise FlowError("error.bad_feedback")
+    codes = [c for c in reason_codes if re.fullmatch(r"[a-z0-9_]{1,40}", c)][:10]
+    conn.execute(feedback.insert().values(user_id=user["id"], verdict=verdict, right=right,
+                                          reason_codes=",".join(codes), note=(note or "").strip()[:500] or None,
+                                          created_at=now))
+    count(conn, f"feedback:{verdict}:{'right' if right else 'wrong'}", now)
+    if not right:
+        for c in codes:
+            count(conn, f"wrong_reason:{c}", now)
+
+
+def save_status(conn, user: dict, auto_protect: bool, call_warnings: bool, payment_warnings: bool, now: int) -> None:
+    conn.execute(users.update().where(users.c.id == user["id"]).values(
+        auto_protect=auto_protect, call_warnings=call_warnings, payment_warnings=payment_warnings, last_active_at=now))
 
 
 def check_text(text: str, lang: str) -> dict:
@@ -111,6 +146,8 @@ def members(conn, user_id: int) -> list[dict]:
 def invite(conn, user: dict, name: str, phone: str, settings, now: int) -> dict:
     """An invite the USER sends from their own WhatsApp. The bot never writes to the member first: they
     opt in by sending the JOIN message from the link."""
+    if settings.whatsapp_transport == "off":         # members join by WhatsApp: not possible yet
+        raise FlowError("family.unavailable")
     name, phone = (name or "").strip()[:40], norm_phone(phone)
     if not name:
         raise FlowError("error.no_name")
@@ -155,6 +192,8 @@ def remove_member(conn, user_id: int, member_id: int) -> bool:
 # --- Kin Verify -----------------------------------------------------------------------------------
 
 def start_verify(conn, user: dict, member_id: int, transport, now: int) -> dict:
+    if transport is None:                            # WHATSAPP_TRANSPORT=off
+        raise FlowError("verify.unavailable")
     m = conn.execute(select(family).where(family.c.id == member_id, family.c.user_id == user["id"])).mappings().first()
     if not m or m["status"] != "active":
         raise FlowError("verify.no_member")
@@ -165,6 +204,7 @@ def start_verify(conn, user: dict, member_id: int, transport, now: int) -> dict:
                        .order_by(verifications.c.id.desc())).scalar()
     transport.send_template(m["phone"], "kin_verify_request", user["lang"], [display_name(user)],
                             [f"KV:{vid}:YES:{code}", f"KV:{vid}:NO"])
+    count(conn, "verify:started", now)
     return verify_status(conn, user, vid, now)
 
 
@@ -210,6 +250,8 @@ def member_reply(conn, inc, transport, retention_s: int, now: int) -> bool:
     event = verify.read_reply(text, v["code"])
     before = _state(v, now)["state"]
     after = verify.step(before, event)
+    if after != before and after in ("confirmed", "denied"):
+        count(conn, f"verify:{after}", now)
     conn.execute(verifications.update().where(verifications.c.id == v["id"])
                  .values(state=after, unclear=bool(v["unclear"]) or event == "unclear"))
     requester = user_by_id(conn, v["user_id"])

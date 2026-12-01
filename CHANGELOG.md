@@ -6,6 +6,9 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+Everything below comes after the 0.2.0 release (the Chinese scam rules). It will ship as the next
+release.
+
 Phone Senses moves from warning to protecting: it checks who is really calling, brings in a trusted
 person before a risky payment, and helps recover money when it has left.
 
@@ -26,7 +29,7 @@ person before a risky payment, and helps recover money when it has left.
   (`verdict` safe / caution / danger / unsure, `reasons`, `confidence`, `suggested_action`), the cascade
   rule (act when confident, escalate when unsure), "Check anything" for text, Pause rules before a
   payment, and every user-facing sentence in English and Hindi (`templates/`). Standard library only;
-  the root `pyproject.toml` packages it on its own for the backend.
+  the backend loads it from its place in the plugin tree (`backend/__init__.py`).
 - **Decision engine** in the scam tripwire: an explainable score gives `p_scam`, a level with an honest
   **watch** state (unsure, keep watching, no alarm), the coercion level, the amount at risk and an
   **action**: stay quiet, keep watching, verify first, trusted pause or recover.

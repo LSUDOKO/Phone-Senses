@@ -40,7 +40,7 @@ You need JDK 17, the Android SDK (platform 35) and an emulator image with Google
 ```bash
 # 1. the backend, from the repo root (dev mode: sign-in codes come back to the app, WhatsApp is mocked)
 SERVER_KEY=$(python -c "import secrets;print(secrets.token_hex(32))") WHATSAPP_APP_SECRET=dev-webhook-secret \
-WHATSAPP_BOT_NUMBER=919000000000 uv run --extra backend uvicorn backend.main:app --port 8000
+WHATSAPP_BOT_NUMBER=919000000000 uv run --group backend uvicorn backend.main:app --port 8000
 
 # 2. the app (the emulator reaches the host at 10.0.2.2:8000)
 cd android
