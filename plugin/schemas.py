@@ -236,8 +236,8 @@ PHONE_VERIFY = _schema(
     "phone_verify",
     "Prove who is on the other end. When a caller or message claims to be someone the user knows (a son, a "
     "friend, a boss), action=start texts that person's SAVED number, which the scammer does not control, asking "
-    "them to reply YES with a code (asks the user first). action=check reads the reply: verified, denied, "
-    "unclear, waiting or expired. A cloned voice cannot pass. For banks, tell the user to call the number on "
+    "them to reply YES with a code (asks the user first). action=check reads the reply: confirmed (green), "
+    "denied (red: an explicit no), pending or expired (amber: no clear reply; never call that a scam). A cloned voice cannot pass. For banks, tell the user to call the number on "
     "their card instead.",
     {"action": _enum("start a check or read its reply", ["start", "check"], "start"),
      "who": {"type": "string", "description": "start: the saved contact the caller claims to be (name)"},
