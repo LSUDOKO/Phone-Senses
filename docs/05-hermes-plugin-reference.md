@@ -113,6 +113,19 @@ session, or always (per `rule_key`). Unattended runs (cron, gateway with nobody 
 Hermes's approval policy and must not hang. VERIFY: how a denied approval is reported back to the
 model, so the tool result explains it clearly.
 
+## Verified hook behaviour (read from the hooks reference, 2026-11-30)
+- `pre_tool_call` fires before **every** tool (built-in and plugin). Returns: `{"action": "block",
+  "message": ...}` (non-empty message, short-circuits the tool, the message goes to the model),
+  `{"action": "approve", "message", "rule_key"}` (human gate; denial/timeout/error fails closed) or
+  `{"action": "modify", "args": {...}}`. Precedence block > approve. A callback that raises or exceeds
+  `plugins.hook_callback_timeout` (default 30 s) **fails closed** (the tool is blocked).
+- `post_tool_call(tool_name, args, result, task_id, duration_ms)`: observer, return ignored.
+- `transform_tool_result(tool_name, args, result, task_id, ...)`: the first `str` returned replaces ANY
+  tool's result before the model sees it; `None` leaves it.
+- `pre_approval_request` / `post_approval_response`: observers only (cannot veto).
+- Not found in the docs: which Hermes version introduced `block` and `transform_tool_result`. VERIFY on
+  Hermes 0.23.0 before relying on `requires_hermes: ">=0.23.0"`.
+
 ## Hooks we may use (names and payloads from the hooks reference)
 - `pre_tool_call`: `tool_name`, `args`, `task_id`, … (approvals)
 - `pre_llm_call`: `session_id`, `user_message`, `conversation_history`, `is_first_turn`, `model`,

@@ -1,7 +1,7 @@
 name: phone-senses
 version: 0.2.0
 manifest_version: 2
-description: Give Hermes your Android phone's senses through Termux:API (notifications, SMS, money tracking, bills, deliveries, scam warnings and a live scam tripwire, find my phone) with approval for every send
+description: Give Hermes your Android phone's senses through Termux:API (notifications, SMS, money tracking, bills, deliveries, scam warnings, a live scam tripwire that verifies callers, pauses with a trusted person and helps you recover, find my phone) with approval for every send
 author: Arpit Singh
 license: MIT
 homepage: https://github.com/LSUDOKO/Phone-Senses
@@ -34,8 +34,16 @@ provides_tools:
   - phone_watch_remove
   - phone_watch_check
   - phone_brief
+  - phone_verify
+  - phone_incident_mark
+  - phone_recovery_pack
+  - phone_shield_score
+  - phone_rules
+  - phone_receipts
 provides_hooks:
   - pre_tool_call
+  - post_tool_call
+  - transform_tool_result
 config_schema:
   helper_url:
     type: str
@@ -46,7 +54,7 @@ config_schema:
     type: secret
     env: PHONE_SENSES_TOKEN
     label: Pairing code
-    description: Printed once by 'python phone_helper/helper.py --pair' in Termux
+    description: The one-line pairing code printed once by 'python phone_helper/helper.py --pair' in Termux (ps1|...). It also sets the phone's address and pins its HTTPS certificate
   allow_otp_reveal:
     type: bool
     default: false
@@ -67,3 +75,38 @@ config_schema:
     default: []
     label: Apps to ignore in notification digests
     description: App names or package names, e.g. instagram or com.instagram.android
+  share_message_text:
+    type: bool
+    default: true
+    label: Share message text with the model
+    description: When off, SMS and notification text never reaches the model (and so never your model provider); tools still return senders, times, scam risk, money, bills and deliveries
+  guardian_name:
+    type: str
+    default: ""
+    label: Guardian name
+    description: The trusted person to bring in when a scam looks likely, e.g. Priya (daughter)
+  guardian_number:
+    type: str
+    default: ""
+    label: Guardian phone number
+    description: Their number, e.g. +919000000101. Alerts to them are sent from your SIM and always ask you first (answer 'always' to let the cron tripwire text them)
+  country:
+    type: str
+    default: IN
+    label: Country for recovery steps
+    description: IN, UK or US. Sets the reporting steps, helplines and deadlines in recovery packs
+  rules:
+    type: list
+    default: []
+    label: Your rules for every agent
+    description: "Plain words, one per line, applied to every tool call in Hermes, e.g. 'ask me before anything over 200', 'no payments after 10 pm', 'no new payees at night', 'ask before messages', 'block email'. Only you can change them"
+  countersign:
+    type: bool
+    default: false
+    label: Countersign on the phone
+    description: Approve risky actions with your fingerprint on the phone instead of in Hermes, so an agent on this computer cannot approve for you. The phone must be reachable; cancel or 20 s without an answer blocks the action
+  vault_other_tools:
+    type: bool
+    default: true
+    label: Hide one-time codes from other tools
+    description: Mask OTPs in the results of other tools that read mail, messages or the web (Gmail, browsers, web_extract...). Files, code and terminal output are never changed

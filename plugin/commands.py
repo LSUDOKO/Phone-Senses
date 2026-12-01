@@ -1,22 +1,27 @@
-"""``/phone`` slash command: quick status, ring, money, bills, deliveries, scam guard, brief and pairing help."""
+"""``/phone`` slash command: status, ring, money, bills, deliveries, scam guard, shield score, recovery,
+brief and pairing help."""
 from __future__ import annotations
 
+import itertools
 import json
 from typing import Any
 
 from . import tools
 
 USAGE = ("Usage: /phone [status] | ring [seconds] | money [today|yesterday|week|month] | received [today|week] "
-         "| bills [days] | deliveries | guard | brief | pair")
+         "| bills [days] | deliveries | guard | shield | recover [days] | rules | receipts | brief | pair")
 
 PAIR_HELP = """Pair Phone Senses with your Android phone:
-1. Install Termux and Termux:API from F-Droid; in Termux run: pkg install -y python termux-api git
-2. Get the helper: download https://github.com/LSUDOKO/Phone-Senses into Termux and open that folder
-3. python phone_helper/helper.py --pair   (copy the pairing code it prints)
-4. termux-wake-lock && python phone_helper/helper.py --host 0.0.0.0
-5. In Hermes, open the Phone Senses settings: set helper_url to http://<phone-ip>:8765 and paste the
-   pairing code into helper_token. Tailscale is recommended outside your home Wi-Fi.
-Then try: /phone"""
+1. Install Termux and Termux:API from F-Droid (Termux:Boot too, to start the helper after a reboot).
+2. In Termux: pkg install -y git && git clone https://github.com/LSUDOKO/Phone-Senses && cd Phone-Senses
+3. bash phone_helper/setup.sh
+   It installs Python, Termux:API and openssl, prints ONE pairing line (ps1|https://...) and starts the
+   helper over HTTPS. On Tailscale, run: bash phone_helper/setup.sh <phone's Tailscale IP>
+4. In Hermes, open the Phone Senses settings and paste that whole line into helper_token. That is all:
+   it carries the phone's address, the secret and the certificate to pin.
+By hand instead: python phone_helper/helper.py --pair (prints the line), then
+   termux-wake-lock && python phone_helper/helper.py --host 0.0.0.0
+Then try: /phone   and   /phone shield"""
 
 
 def _call(name: str, args: dict | None = None) -> dict:
@@ -104,9 +109,40 @@ def handle(raw_args: str = "", **kwargs: Any) -> str:
                 return _err(res)
             if not res["alert"]:
                 return f"Scam guard: {res['level']}. No scam pattern in the last {res['window_minutes']} minutes."
-            steps = " → ".join(e["what"] for e in res["timeline"])
+            steps = " → ".join(what for what, _ in itertools.groupby(e["what"] for e in res["timeline"]))
             return (f"⚠ Scam guard: {res['level'].upper()}\n{steps}\n- " + "\n- ".join(res["advice"])
                     + ("\n(The phone was warned out loud.)" if res.get("phone_alerted") else ""))
+        if cmd == "shield":
+            res = _call("phone_shield_score")
+            if not res.get("ok"):
+                return _err(res)
+            lines = [f"Shield score: {res['score']}/100 ({res['passed']} of {res['total']} protections on)"]
+            lines += [f"  {'✓' if c['ok'] else '✗'} {c['check']}" for c in res["checks"]]
+            return "\n".join(lines + [f"Next: {res['next_step']}"])
+        if cmd == "rules":
+            res = _call("phone_rules")
+            lines = [f"Your rules ({'Countersign on the phone' if res.get('countersign') else 'approved in Hermes'}, "
+                     f"code vault {'on' if res.get('code_vault') else 'off'}):"]
+            lines += [f"  {r['action'].upper():<5} {r['rule']}" for r in res.get("rules", [])] or ["  (none yet)"]
+            lines += [f"  ? not understood: {t}" for t in res.get("not_understood", [])]
+            return "\n".join(lines + ["Edit them in Settings > Plugins > Phone Senses > rules."])
+        if cmd == "receipts":
+            res = _call("phone_receipts", {"days": 7, "limit": 15})
+            if not res.get("ok"):
+                return _err(res)
+            head = "Receipts (last 7 days), chain " + ("intact" if res["chain_intact"] else
+                                                     f"BROKEN at #{res.get('first_broken_id')}")
+            lines = [f"  {r['time']}  {r['decision']:<17} {r['what']}" + (" (bank SMS confirms)" if r.get("bank_confirmed")
+                                                                        else "") for r in res["receipts"]]
+            return "\n".join([head] + (lines or ["  (nothing yet)"]))
+        if cmd == "recover":
+            days = int(rest[0]) if rest and rest[0].isdigit() else 3
+            res = _call("phone_recovery_pack", {"days": days})
+            if not res.get("ok"):
+                return _err(res)
+            lines = [f"Recovery ({res['country']}): Rs {res['total_debited_rs']:,.2f} debited in the last {days} day(s)"]
+            lines += [f"{i}. {step}" for i, step in enumerate(res["steps"], 1)]
+            return "\n".join(lines + ["", "Complaint text:", res["complaint_text"]])
         if cmd == "brief":
             res = _call("phone_brief")
             if not res.get("ok"):

@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 SERVER = Path(__file__).resolve().parents[1] / "mcp_server" / "server.py"
+TOOL_COUNT = sum(1 for line in (SERVER.parents[1] / "plugin" / "plugin.yaml").read_text().splitlines()
+                 if line.startswith("  - phone_"))       # every tool the plugin declares
 
 
 class Client:
@@ -57,7 +59,7 @@ def test_lists_every_tool_with_annotations(mock_server, tmp_path):
     try:
         assert c.init["result"]["serverInfo"]["name"] == "phone-senses"
         tools = {t["name"]: t for t in c.request("tools/list")["result"]["tools"]}
-        assert len(tools) == 26
+        assert len(tools) == TOOL_COUNT
         assert tools["phone_sms_send"]["annotations"]["destructiveHint"] is True
         assert tools["phone_status"]["annotations"]["readOnlyHint"] is True
         assert tools["phone_sms_list"]["inputSchema"]["type"] == "object"
@@ -178,6 +180,40 @@ def test_remote_allow_actions_lists_them(mock_server, tmp_path):
     r = Remote(mock_server, tmp_path, "--allow-actions")
     try:
         names = {t["name"] for t in r.rpc("tools/list")["result"]["tools"]}
-        assert "phone_sms_send" in names and len(names) == 26
+        assert "phone_sms_send" in names and len(names) == TOOL_COUNT
+    finally:
+        r.close()
+
+
+def test_tools_that_ask_only_for_some_arguments_still_ask(mock_server, tmp_path):
+    """phone_verify sends an identity-check SMS, and a guardian alert texts the guardian: they must ask first over
+    MCP too, not only the always-asking tools."""
+    url, secret, app = mock_server
+    c = _client(mock_server, tmp_path, elicit=True)
+    try:
+        tools = {t["name"]: t for t in c.request("tools/list")["result"]["tools"]}
+        for name in ("phone_verify", "phone_clipboard", "phone_incident_mark"):
+            assert tools[name]["annotations"]["destructiveHint"] is True, name
+        before = len(app.runner.calls)
+        out = c.call("phone_verify", {"who": "Mom"}, answer={"action": "decline"})
+        assert out["isError"] is True and "Mom" in c.elicited
+        assert not any("termux-sms-send" in argv[0] for argv, _ in app.runner.calls[before:])
+        c.elicited = None
+        c.call("phone_verify", {"action": "check"})                          # reading the answer doesn't ask
+        assert c.elicited is None
+    finally:
+        c.close()
+
+
+def test_remote_without_actions_refuses_conditional_actions(mock_server, tmp_path):
+    url, secret, app = mock_server
+    r = Remote(mock_server, tmp_path)
+    try:
+        assert r.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})["result"]
+        out = r.rpc("tools/call", {"name": "phone_verify", "arguments": {"who": "Mom"}})["result"]
+        assert out["isError"] is True and json.loads(out["content"][0]["text"])["error"] == "disabled"
+        clip = r.rpc("tools/call", {"name": "phone_clipboard", "arguments": {"action": "get"}})["result"]
+        assert clip["isError"] is True
+        assert not any("termux-sms-send" in argv[0] for argv, _ in app.runner.calls)
     finally:
         r.close()

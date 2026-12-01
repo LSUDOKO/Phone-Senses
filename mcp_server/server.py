@@ -145,6 +145,11 @@ class Server:
             self.pending.append(msg)
 
     # --- MCP -----------------------------------------------------------------
+    def may_act(self, name: str) -> bool:
+        """Tools that change something in some modes: always-asking ones (NEEDS_APPROVAL), and ones that ask only
+        for some arguments (CONDITIONAL: an identity-check SMS, a guardian alert, reading the clipboard...)."""
+        return name in self.ps.approvals.NEEDS_APPROVAL or name in self.ps.approvals.CONDITIONAL
+
     def tools(self) -> list[dict]:
         out = []
         for name, schema in self.ps.TOOL_SCHEMAS.items():
@@ -157,7 +162,7 @@ class Server:
                 "inputSchema": fn.get("parameters") or {"type": "object", "properties": {}},
                 "annotations": {
                     "readOnlyHint": name in READ_ONLY,
-                    "destructiveHint": name in self.ps.approvals.NEEDS_APPROVAL,
+                    "destructiveHint": self.may_act(name),   # clients without elicitation then ask first
                     "openWorldHint": name in ("phone_sms_send", "phone_call"),
                 },
             })
@@ -165,7 +170,7 @@ class Server:
 
     def approved(self, name: str, args: dict) -> bool:
         """Ask the user through MCP elicitation. Without it, the client's permission prompt decides."""
-        if name not in self.ps.approvals.NEEDS_APPROVAL or not self.can_elicit:
+        if not self.ps.approvals.needs_approval(name, args) or not self.can_elicit:
             return True
         reply = self.request_client("elicitation/create", {
             "message": self.ps.approvals.summary(name, args) + "\n\nAllow this once?",
@@ -180,7 +185,7 @@ class Server:
         if handler is None:
             return {"content": [{"type": "text", "text": json.dumps({"ok": False, "error": f"unknown tool {name}"})}],
                     "isError": True}
-        if not self.allow_actions and name in self.ps.approvals.NEEDS_APPROVAL:
+        if not self.allow_actions and self.ps.approvals.needs_approval(name, args):
             text = json.dumps({"ok": False, "error": "disabled",
                                "message": "Action tools are off on this remote server (start it with --allow-actions)."})
             return {"content": [{"type": "text", "text": text}], "isError": True}

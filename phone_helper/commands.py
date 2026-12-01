@@ -278,7 +278,14 @@ def ir(runner, body: dict) -> dict:
 
 
 def fingerprint(runner, body: dict) -> dict:
-    data = _json(runner.run(["termux-fingerprint"], timeout=60), {}) or {}
+    """Countersign: the phone's own fingerprint prompt, showing exactly what is being approved."""
+    argv = ["termux-fingerprint", "-t", "Phone Senses: approve?", "-c", "Deny"]
+    if body.get("reason"):
+        # One line, no control characters; it follows the fixed -d flag as its value.
+        reason = re.sub(r"[\x00-\x1f\x7f]+", " ", text_param(body.get("reason"), "reason", 200)).strip()
+        argv += ["-d", reason]
+    seconds = int_param(body.get("seconds"), "seconds", 60, 5, 60)
+    data = _json(runner.run(argv, timeout=seconds), {}) or {}
     return {"auth_result": data.get("auth_result"), "ok": data.get("auth_result") == "AUTH_RESULT_SUCCESS"}
 
 

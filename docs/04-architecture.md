@@ -33,11 +33,18 @@ phone-senses/                    # repo root = plugin root
 ├── tools.py                     # tool handlers (never raise; return JSON strings)
 ├── client.py                    # HTTP client to the helper: signing, timeouts, errors
 ├── approvals.py                 # pre_tool_call hook logic
-├── parsers/
-│   ├── __init__.py
-│   ├── otp.py                   # detect + mask OTPs
-│   ├── money.py                 # bank/UPI SMS → Transaction
-│   └── scam.py                  # scam risk scoring
+├── kinward_core/                # decision engine: pure, stdlib only, relative imports only; also
+│   │                            # loaded by the backend from here (backend/__init__.py)
+│   ├── decision.py              # Decision {verdict, reasons, confidence, suggested_action}, cascade, check_text
+│   ├── verify.py                # Kin Verify state machine and colour rules
+│   ├── pause.py                 # Pause rules before a payment
+│   ├── tripwire.py              # scam-in-progress engine
+│   ├── templates/en.json, hi.json   # every user-facing sentence, English and Hindi
+│   └── parsers/
+│       ├── otp.py               # detect + mask OTPs
+│       ├── money.py             # bank/UPI SMS → Transaction
+│       ├── bills.py, deliveries.py
+│       └── scam.py              # scam risk scoring, links
 ├── storage.py                   # plugin_db tables + queries
 ├── watch.py                     # watch rules engine
 ├── commands.py                  # /phone slash command
@@ -61,20 +68,29 @@ the `hermes plugins validate` security scan reads everything, so keep it clean (
 ## Phone helper HTTP API (v1)
 
 ### Transport and auth
-- Plain HTTP on a private network (`--host` = the phone's LAN or Tailscale IP, `--port` default 8765).
-  Recommend **Tailscale** (encrypted, works outside home Wi-Fi).
-- **Pairing:** on first run `helper.py --pair` generates a 32-byte random secret, stores it in
-  `~/.phone-senses/secret` (mode 600) and prints it once as a pairing code. The user pastes it into
-  the plugin setting `helper_token` (a `secret` field).
+- HTTPS on a private network (`--host` = the phone's LAN or Tailscale IP, `--port` default 8765) when
+  `--pair` could make a certificate (needs `openssl`, `pkg install openssl-tool`); plain HTTP otherwise,
+  or with `--no-tls`. **Tailscale** is still recommended (works outside home Wi-Fi).
+- **Pairing:** `helper.py --pair` generates a 32-byte random secret, stores it in
+  `~/.phone-senses/secret` (mode 600), makes a self-signed EC certificate (`cert.pem`, `key.pem` mode
+  600) next to it, and prints one **pairing line** once: `ps1|<scheme>://<host>:<port>|<secret>|<cert
+  SHA-256 or ->`. The user pastes it into the plugin setting `helper_token` (a `secret` field). The
+  plugin takes the address from it (unless `helper_url` is set) and **pins** the certificate: it fetches
+  it, compares its SHA-256 with the line, then trusts only that certificate. `phone_helper/setup.sh` does
+  install, pairing, a Termux:Boot start script and the first start in one command.
 - **Request signing (HMAC-SHA256), the secret is never sent:**
   - Headers: `X-PS-Timestamp` (unix seconds), `X-PS-Nonce` (random hex 16), `X-PS-Signature`.
   - `signature = hex(HMAC_SHA256(secret, METHOD + "\n" + PATH_WITH_QUERY + "\n" + TIMESTAMP + "\n" + NONCE + "\n" + SHA256_HEX(BODY)))`
   - Helper rejects requests with timestamp skew > 60 s, reused nonces (keep the last 1,000), or a
     bad signature (constant-time compare).
 - All responses: `{"ok": true, "data": ...}` or `{"ok": false, "error": "code", "message": "..."}`.
+  Signed responses also carry `"tz_offset_s"`: the phone's UTC offset. Termux prints local times, so the
+  plugin reads and shows them in the phone's zone even when Hermes runs elsewhere (e.g. a UTC server).
 - Error codes: `unauthorized`, `bad_request`, `permission_denied` (Android permission missing),
   `termux_api_missing`, `timeout`, `not_supported` (e.g. no IR blaster), `internal`.
-- Rate limit: 10 requests per second; `sms/send` and `call` max 5 per minute.
+- Rate limit: 10 signed requests per second; `sms/send` and `call` max 5 per minute. Unsigned pings
+  and failed signatures use a separate bucket (10 per second), checked after the signature, so a flood
+  from the network never blocks the paired plugin.
 
 ### Endpoints
 | Method | Path | Termux command (fixed argv) | Notes |
@@ -141,7 +157,7 @@ CREATE TABLE IF NOT EXISTS cursors (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ```
 Store amounts as integer paise (no floats). Do **not** store SMS bodies.
 
-### Money parser (parsers/money.py)
+### Money parser (kinward_core/parsers/money.py)
 - Input: `{sender, date, body}`. Output: `Transaction | None`.
 - Recognise debit/credit keywords (`debited`, `spent`, `paid`, `sent`, `withdrawn` / `credited`,
   `received`, `deposited`), amounts (`Rs`, `Rs.`, `INR`, `₹`, with commas and decimals), account
@@ -151,7 +167,7 @@ Store amounts as integer paise (no floats). Do **not** store SMS bodies.
   transactions, and balance-only messages.
 - Sender IDs look like `AX-HDFCBK`, `VM-SBIINB`, `JD-ICICIT`; strip the prefix.
 
-### Scam scorer (parsers/scam.py)
+### Scam scorer (kinward_core/parsers/scam.py)
 Score 0–100 from weighted rules; `>= 60` = high, `30–59` = medium. Return the reasons, e.g.
 `["urgency: 'account will be blocked'", "link shortener: bit.ly"]`.
 
@@ -162,3 +178,32 @@ Score 0–100 from weighted rules; `>= 60` = high, `30–59` = medium. Return th
 | Not paired / wrong secret | `{"ok": false, "error": "unauthorized", "hint": "Run /phone pair"}` |
 | Android permission missing | `{"ok": false, "error": "permission_denied", "hint": "Settings → Apps → Termux:API → Permissions → SMS"}` |
 | Feature unsupported | `{"ok": false, "error": "not_supported"}` |
+
+## Scam tripwire decision engine (kinward_core/tripwire.py, 0.2.0)
+- **Events** from the SIM call log, call notifications of WhatsApp/Telegram/Signal/Zoom/Meet/Skype/Teams/
+  imo/Viber (unsaved number = the app shows a number, not a name), notifications (remote-access apps,
+  sideloaded APKs, Accessibility takeovers, UPI collect requests, scam scripts in chat apps), SMS (OTPs,
+  tagged `purpose: delivery|account`; collect requests; APK links; scam scripts) and parsed debits.
+- **Evidence** per kind: 1 inside the window; *strong* signals (remote access, risky app, scam text, a
+  stranger call of 5+ minutes or a video call) are stored in the `events` table without message text and
+  count for `history_days` (default 7) with a one-day half-life. Delivery OTPs count 0.2.
+- **Score:** `logit = -5 + Σ weight·evidence + interactions` (stranger call × codes/money/script,
+  takeover × codes/money, stranger × script × codes/money, call × money × codes/takeover/script), then
+  the family's verdicts on the same signal signature (−1.5 per false alarm, +0.5 per scam, two each at
+  most). `p_scam = sigmoid(logit)`. When a parcel is out for delivery, a stranger call counts 0.75.
+- **Levels:** ≥ 0.9 critical, ≥ 0.6 high, ≥ 0.3 watch (unsure, no alarm), else low; clear with no events.
+- **Action:** stay_quiet (clear/low), keep_watching (watch), recover (critical with a debit),
+  trusted_pause (a guardian is set and the level is critical or ≥ Rs 10,000 at risk), else verify_first.
+- **Tables:** `events`, `labels` (signature, verdict), `trusted_numbers` (from false alarms),
+  `verifications` (phone_verify codes).
+
+## The gate for every agent (approvals.py, gate.py, vault.py; 0.2.0)
+- `pre_tool_call` (every Hermes tool call): Phone Senses' own approval list and `CONDITIONAL` modes, then
+  the user's `rules` (gate.py parses plain words into {action, category|keyword, over, new_payee, window};
+  tools are categorised by name tokens, amounts read from args). Block beats ask. "Ask" returns Hermes's
+  `approve` directive, or with `countersign` calls the helper's `/v1/fingerprint` (≤ 22 s, inside Hermes's
+  30 s hook budget) and returns None on success or `block` otherwise. Guardian alerts keep the Hermes
+  prompt so "always" can cover cron. Never raises: errors ask the human for risky-looking calls.
+- `post_tool_call`: a `done`/`failed` receipt for calls the gate acted on.
+- `transform_tool_result`: masks OTPs in tools whose name tokens say they read mail, messages or the web.
+- `receipts` table: `hash = sha256(prev_hash \n ts \n record_json)`; `verify_receipts()` recomputes it.

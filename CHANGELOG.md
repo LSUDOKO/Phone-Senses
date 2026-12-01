@@ -6,6 +6,92 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+Everything below comes after the 0.2.0 release (the Chinese scam rules). It will ship as the next
+release.
+
+Phone Senses moves from warning to protecting: it checks who is really calling, brings in a trusted
+person before a risky payment, and helps recover money when it has left.
+
+### Added
+- **Android app** (`android/`): Kotlin/Compose, English and Hindi.
+  - Features: SMS Retriever sign-in, Check anything with on-device ML Kit OCR, Kin Verify, family invites, Pause, Recover, read aloud.
+  - Calls: call-screening warnings, a time-boxed payment-app watch, and an optional "Protect me automatically after calls" notification listener.
+  - Device key in Android Keystore. R8 release bundle, about 7.4 MB per phone.
+  - Phone Senses logo and theme.
+- **Docs:** a README for everyone first (the plugin guide moved to `docs/hermes-plugin.md`), `docs/AGENT_LAYER.md` (design), `VERIFY_BEFORE_RELEASE.md`, `android/PLAY_POLICY_NOTES.md`.
+- **Backend** (`backend/`, FastAPI): the server for the Android app and a WhatsApp bot.
+  - Flows: Check anything (text, links, screenshots through Tesseract), family invite with opt-in, Kin Verify, Recover (India), delete-my-data.
+  - Security: SMS-code sign-in behind an `OtpProvider` interface (dev provider for now), HMAC-signed app requests, and a signed WhatsApp webhook; both fail closed.
+  - Privacy: server processing is disclosed before first use; data is kept 24 hours by default; no message text is stored.
+  - Mock WhatsApp transport for dev and tests. SQLite in dev, Postgres in prod.
+  - Template wording for Meta approval in `docs/WHATSAPP_TEMPLATES.md`.
+- **`kinward_core`** (`plugin/kinward_core/`): the parsers and the tripwire, plus typed decisions
+  (`verdict` safe / caution / danger / unsure, `reasons`, `confidence`, `suggested_action`), the cascade
+  rule (act when confident, escalate when unsure), "Check anything" for text, Pause rules before a
+  payment, and every user-facing sentence in English and Hindi (`templates/`). Standard library only;
+  the backend loads it from its place in the plugin tree (`backend/__init__.py`).
+- **Decision engine** in the scam tripwire: an explainable score gives `p_scam`, a level with an honest
+  **watch** state (unsure, keep watching, no alarm), the coercion level, the amount at risk and an
+  **action**: stay quiet, keep watching, verify first, trusted pause or recover.
+- **Incident memory:** the setup of a scam (screen-sharing app, sideloaded APK, scam script, long call
+  with a stranger) is remembered for a week and fades over a day or two, so scams that run over days
+  connect. Stored without message text.
+- **New signals:** WhatsApp, Telegram, Signal, Zoom, Meet, Skype, Teams, imo and Viber calls from
+  unsaved numbers (from their call notifications); sideloaded APKs and Accessibility takeovers; scam
+  scripts arriving in chat apps.
+- **Scam rules** in Hindi and Hinglish; "digital arrest" / police threats; "keeps you isolated"; and
+  global scams: "Hi Mum, new number", gift cards, investment and crypto tips, paid task jobs.
+- `phone_verify`: proves who is on the other end by texting the real person's saved number (reply YES +
+  code). A voice clone cannot pass. Approval required to send. States follow Kin Verify: `confirmed`
+  (green), `denied` (red, only for an explicit "no"), `pending` / `expired` (amber: never called a scam).
+- **Trusted pause:** `guardian_name` / `guardian_number` settings; `notify_guardian` on
+  `phone_scam_guard` and `phone_watch_check` texts the guardian (approval, rule `phone_guardian_alert`).
+- `phone_incident_mark`: the family's verdict on an alert. A false alarm marks its callers as known and
+  makes the same pattern need more evidence; a scam returns a shareable warning and where to report.
+- `phone_recovery_pack`: evidence (debits with refs, scam numbers, apps), steps with deadlines for India
+  (1930, cybercrime.gov.in, RBI's five-calendar-day zero-liability window, Chakshu), the UK (159, Action
+  Fraud, £85,000 reimbursement within 13 months) and the US (Regulation E, FTC, IC3), and a complaint text.
+- `phone_shield_score` and `/phone shield`: a 0-100 protection score with the next thing to fix.
+- `/phone recover`.
+- **One-line pairing:** `--pair` prints `ps1|<url>|<secret>|<cert fingerprint>`; paste it into
+  `helper_token` and nothing else needs setting. `phone_helper/setup.sh` installs, pairs, registers a
+  Termux:Boot start script and starts the helper in one command.
+- **HTTPS:** `--pair` makes a self-signed certificate when openssl is present; the plugin pins it.
+- **Privacy mode:** `share_message_text: false` keeps SMS and notification text away from the model.
+- `country` setting (IN, UK, US) for recovery steps.
+
+#### A gate for every agent
+- **Your rules** (`rules` setting, plain words, user-only): `ask me before anything over 200`, `no payments
+  after 10 pm`, `no new payees at night`, `ask before messages`, `block email`... applied by the
+  `pre_tool_call` hook to every tool call in Hermes, not only Phone Senses'. Block beats ask.
+- **Countersign** (`countersign` setting): approvals happen on the phone's fingerprint prompt, which shows
+  what is being approved, instead of on the computer the agent runs on. Fails closed.
+- **Code vault** (`transform_tool_result`, `vault_other_tools` setting): one-time codes are masked in other
+  tools' mail, message and web results. Files, code and terminal output are never changed.
+- **Receipts:** a hash-chained log of every gate decision and what then ran, without message text;
+  `phone_receipts` verifies the chain and matches payments against bank SMS. `post_tool_call` hook.
+- `phone_rules` (rules as understood, dry runs), `/phone rules`, `/phone receipts`.
+- `phone_otp_reveal`: `purpose` (shown in the approval, kept in the receipt) and `from_sender`.
+- `phone_scam_check` checks a phone number: saved contact, marked safe, seen in a scam alert, or unknown.
+- The morning brief opens a section on what your agents did and what was stopped.
+- The helper's fingerprint endpoint shows the reason and takes a timeout.
+
+### Fixed
+- **OTPs recoverable through search:** `phone_sms_list query` and watch rules matched the unmasked
+  text, so a model could confirm a hidden code digit by digit. They now match the masked text.
+- **Time zone bug that silenced the tripwire:** with Hermes on a server in another time zone, phone
+  timestamps landed hours off and a live scam read as "clear". Signed helper replies now carry the
+  phone's UTC offset and the plugin uses it for reading and showing times, periods and due dates.
+- **Unauthenticated flood:** unsigned requests no longer share the paired plugin's rate bucket.
+- **False alarms:** a delivery call plus a delivery OTP (and a COD payment) no longer reads as critical.
+- OTP masking now catches spaced codes (`4 8 2 9 1 3`, `482 913`), Hindi wording and "log in" codes.
+- A non-numeric `Content-Length` now returns 400 instead of dropping the connection.
+- `phone_scam_check` reports how many messages it actually checked.
+
+### Changed
+- Approval now also covers `phone_watch_remove`, clipboard reads, identity-check SMS, guardian alerts and
+  marking an alert as a false alarm.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
