@@ -9,7 +9,7 @@ Hermes: your plain-words rules, fingerprint countersign on the phone, a code vau
 It talks to Android directly through Termux:API (no screen tapping), on your own phone and SIM, and
 **Hermes asks you before it sends, calls, takes a photo or reveals a code**.
 
-Full documentation, setup guide and the demo film: <https://github.com/LSUDOKO/Phone-Senses#readme> ·
+Full documentation, setup guide and the demo film: <https://github.com/LSUDOKO/Phone-Senses/blob/main/docs/hermes-plugin.md> ·
 website: <https://phone-senses.pages.dev>
 
 ## See it work (real Hermes sessions on a real phone)

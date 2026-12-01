@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val incoming = mutableStateOf<Incoming?>(null)
@@ -32,6 +34,22 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Watch.startWatching(this)          // a window opened by a call while we could not start: start it now
+        reportStatus()
+    }
+
+    /** Once a day: which optional protections are on (pilot metrics; flags only, no content). */
+    private fun reportStatus() {
+        val store = Store(this)
+        val today = java.time.LocalDate.now().toString()
+        if (!store.consented || store.deviceId == null || store.prefs.getString("status_day", "") == today) return
+        val roles = getSystemService(android.app.role.RoleManager::class.java)
+        val body = org.json.JSONObject()
+            .put("auto_protect", AutoProtect.on(this))
+            .put("call_warnings", roles.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) && Watch.canNotify(this))
+            .put("payment_warnings", Watch.hasUsageAccess(this) && Watch.canNotify(this))
+        lifecycleScope.launch {
+            if (runCatching { Api(store).post("/v1/status", body) }.isSuccess) store.prefs.edit().putString("status_day", today).apply()
+        }
     }
 
     override fun onDestroy() {
