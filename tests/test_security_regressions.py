@@ -192,3 +192,31 @@ def test_slow_clients_cannot_hold_a_helper_thread_forever(helper):
     app = helper.App("s" * 64, helper.MockRunner(), mock=True)
     timeout = helper.make_handler(app).timeout
     assert timeout is not None and timeout <= 30
+
+
+def test_pin_code_without_address_context_is_masked():
+    """'PIN code' alone is ambiguous: mask it. Address words or 'pincode' keep postal codes visible."""
+    from phone_senses.kinward_core.parsers import otp
+    assert "482913" not in otp.mask_text("Your PIN code: 482913")
+    assert "560001" in otp.mask_text("Deliver to: 12 MG Road, Bengaluru, PIN code 560001. Verify address.")
+    assert "560001" in otp.mask_text("Your pincode 560001 is serviceable. Verify on app.")
+
+
+def test_receipt_chain_survives_parallel_writers(tmp_path):
+    """Two writers at once must not fork the hash chain."""
+    import sqlite3
+    import threading
+    from phone_senses import storage
+    db = tmp_path / "r.db"
+    storage.set_connector(lambda: sqlite3.connect(db, timeout=10))
+    try:
+        threads = [threading.Thread(target=lambda: [storage.add_receipt({"n": i}) for i in range(20)]) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        rows = sqlite3.connect(db).execute("SELECT prev_hash, hash FROM receipts ORDER BY id").fetchall()
+        assert len(rows) == 80
+        assert all(rows[i][0] == rows[i - 1][1] for i in range(1, len(rows)))
+    finally:
+        storage.set_connector(None)

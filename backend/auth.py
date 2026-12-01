@@ -66,7 +66,7 @@ def check(server_key: str, nonces: Nonces, method: str, path: str, headers, body
     if skew > MAX_SKEW_S:
         return None
     want = sign(device_secret(server_key, device), method, path, ts, nonce, body)
-    if not hmac.compare_digest(want, sig) or not nonces.fresh(nonce, time.time()):
+    if not hmac.compare_digest(want.encode(), sig.encode("utf-8", "replace")) or not nonces.fresh(nonce, time.time()):
         return None
     return device
 

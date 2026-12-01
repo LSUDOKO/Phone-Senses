@@ -85,7 +85,7 @@ def signature_ok(app_secret: str, body: bytes, header: str | None) -> bool:
     if not app_secret or not header or not header.startswith("sha256="):
         return False
     want = hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(want, header[7:])
+    return hmac.compare_digest(want.encode(), header[7:].encode("utf-8", "replace"))
 
 
 @dataclass(frozen=True)
