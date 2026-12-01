@@ -2,7 +2,7 @@
 
 Pure functions and data, standard library only, relative imports only. The same package is loaded as
 ``phone_senses.kinward_core`` inside the Hermes plugin and as ``kinward_core`` by the backend and tests
-(root ``pyproject.toml``). Nothing here does I/O except reading its own template files.
+(``backend/__init__.py`` loads it from this folder). Nothing here does I/O except reading its own template files.
 
 User-facing text lives in ``templates/<lang>.json`` (English and Hindi); modules return stable codes
 and ``say()`` turns a code into a sentence in the user's language.

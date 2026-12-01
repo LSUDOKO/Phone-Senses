@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import urllib.request
 from dataclasses import dataclass
 from typing import Protocol
@@ -21,18 +22,28 @@ class Transport(Protocol):
 
 
 class MockTransport:
-    """Records what would be sent. Dev and tests only (refused when ENV=prod)."""
+    """Records what would be sent. Dev, staging and tests only (refused when ENV=prod). With [path] (staging) it
+    also appends each message to a private file (mode 600), so a test harness can play the family member
+    without anything being exposed through the server."""
 
-    def __init__(self) -> None:
+    def __init__(self, path: str = "") -> None:
         self.outbox: list[dict] = []
         self.media: dict[str, bytes] = {}
+        self.path = path
+
+    def _record(self, message: dict) -> None:
+        self.outbox.append(message)
+        if self.path:
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as f:
+                f.write(json.dumps(message) + "\n")
 
     def send_text(self, to: str, text: str) -> None:
-        self.outbox.append({"to": to, "type": "text", "text": text})
+        self._record({"to": to, "type": "text", "text": text})
 
     def send_template(self, to: str, name: str, lang: str, params: list[str], buttons: list[str] = ()) -> None:
-        self.outbox.append({"to": to, "type": "template", "name": name, "lang": lang, "params": list(params),
-                            "buttons": list(buttons)})
+        self._record({"to": to, "type": "template", "name": name, "lang": lang, "params": list(params),
+                      "buttons": list(buttons)})
 
     def fetch_media(self, media_id: str) -> bytes:
         return self.media[media_id]

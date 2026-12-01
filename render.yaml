@@ -1,0 +1,36 @@
+# Render Blueprint for the free pilot backend. Steps: DEPLOY_FREE.md. Keys checked against
+# https://render.com/docs/blueprint-spec (Nov 2026).
+#  - plan: free must be explicit; if it is left out, Render creates a PAID instance.
+#  - Pre-deploy commands are paid-only, so migrations run when the container starts (backend/db.py: connect).
+#  - sync: false values are asked for once, when the Blueprint is created. Later secrets (WhatsApp, SMS provider)
+#    are added in the dashboard; Render ignores new sync: false entries on existing services.
+services:
+  - type: web
+    name: phone-senses-api
+    runtime: docker
+    plan: free
+    region: singapore            # can't be changed later; Neon's closest region is Singapore too
+    dockerfilePath: ./backend/Dockerfile   # the root Dockerfile is the mock-helper image
+    dockerContext: .
+    healthCheckPath: /health     # never touches the database
+    autoDeployTrigger: commit
+    envVars:
+      # Production in pilot mode: families sign in with single-use invite codes (python -m backend.invites),
+      # no SMS provider needed; WhatsApp stays off (no family invites or Kin Verify) until Meta approves the
+      # templates. See DEPLOY_FREE.md step 4.
+      - key: ENV
+        value: prod
+      - key: SIGN_IN
+        value: invite
+      - key: SERVER_KEY            # signs every phone's key: copy it to your password manager (MOVE_TO_PAID.md)
+        generateValue: true
+      - key: DATABASE_URL          # Neon's DIRECT connection string (no "-pooler"), pasted as shown
+        sync: false
+      - key: RETENTION_HOURS
+        value: "24"
+      - key: PURGE_INTERVAL_MINUTES  # each purge wakes Neon; hourly keeps it inside the free compute hours
+        value: "60"
+      - key: OTP_PROVIDER
+        value: none
+      - key: WHATSAPP_TRANSPORT
+        value: "off"
