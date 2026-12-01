@@ -1,0 +1,16 @@
+<!-- The mark in the banner's chrome, inside the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="31" android:translateY="31" android:scaleX="0.72" android:scaleY="0.72">
+        <path android:pathData="M12,4h10v56h-10z M12,4h22v10h-22z M12,50h38v10h-38z M40,24h10v36h-10z M42,4h10v10h-10z M56,0h6v6h-6z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="64">
+                    <item android:offset="0" android:color="#FFFFFFFF" />
+                    <item android:offset="0.48" android:color="#FFE4E4E8" />
+                    <item android:offset="0.52" android:color="#FFA9A9B2" />
+                    <item android:offset="1" android:color="#FFD6D6DC" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>
