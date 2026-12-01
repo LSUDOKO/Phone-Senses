@@ -13,6 +13,7 @@ nothing overrides a no: after a denial, start a new check.
 from __future__ import annotations
 
 import re
+import secrets
 from typing import Iterable
 
 from . import say
@@ -27,6 +28,11 @@ YES = {"YES", "Y", "YEAH", "YEP", "HAAN", "HAN", "HA", "HAA", "JI", "HANJI", "�
 NO = {"NO", "N", "NOPE", "NAHI", "NAHIN", "NAI", "NA", "नहीं", "नही", "ना"}
 NOT_ME = re.compile(r"\bnot\s+me\b|\bmain\s+nahi\b|मैं\s+नहीं", re.IGNORECASE)
 PUNCT = ".,!?;:'\"()[]-।"
+LETTERS = "ACDEFHJKMNPRTWXY"      # letters only (no look-alikes), so OTP masking never hides a check code
+
+
+def new_code(length: int = 4) -> str:
+    return "".join(secrets.choice(LETTERS) for _ in range(length))
 
 
 def step(state: str, event: str) -> str:
