@@ -45,11 +45,11 @@ been a while.
 
 ## Step 2. GitHub: the code Render deploys
 
-Render deploys from a GitHub branch. This branch (`kinward-foundation`) is not pushed yet, and `main` doesn't
-have the backend until the PR is approved and merged. Choose one:
+Render deploys from a GitHub branch. `main` doesn't have the backend until its PRs are approved and merged.
+Choose one:
 - **(a) Recommended:** wait for the merge to `main`, then use `main` below.
-- **(b) For a dry run now:** push the branch (`git push origin kinward-foundation`). It only creates a branch;
-  nothing is merged. Then pick that branch in step 3.
+- **(b) For a dry run now:** pick the branch of the last backend PR in step 3. Nothing is merged by doing
+  that.
 
 ## Step 3. Render: the backend (about 10 minutes, plus the first build)
 
@@ -142,7 +142,7 @@ encrypts the dump to your public key, and stores it as a private artifact.
      - `BACKUP_AGE_RECIPIENT` = the public key `age1…`
    - Variables:
      - `PG_MAJOR` = `17` (or your Neon Postgres version)
-     - `CODE_REF` = `main`, or `kinward-foundation` until the merge
+     - `CODE_REF` = `main`
 5. **Actions → backup → Run workflow** once. It should finish green with an artifact
    `phone-senses-backup-N`, kept 90 days (`RETENTION_DAYS`, up to 400). After that it runs every Monday at
    03:07 IST.

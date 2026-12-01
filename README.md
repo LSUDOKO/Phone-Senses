@@ -140,8 +140,8 @@ cd android && ./gradlew :app:testDebugUnitTest                  # Android JVM te
 ```
 
 **Latest results:**
-- Python: 393 passed, 1 expected failure (a documented OTP-detection limit), 1 skipped (the backup test, which needs a local Postgres). The backend tests also pass
-  on PostgreSQL 16.
+- Python: 431 passed, 1 expected failure (a documented OTP-detection limit), 1 skipped (the backup test, which needs a local Postgres). The backend tests also pass
+  on PostgreSQL 16, and inside the backend Docker image against PostgreSQL 17. GitHub runs the tests on Python 3.11 and 3.13.
 - Android: 6 JVM tests, and 8 instrumented tests on an API 35 emulator. The instrumented tests run
   onboarding → Check anything → family invite → Kin Verify amber, then red, end to end; they also cover
   the Keystore migration and auto-protect.
