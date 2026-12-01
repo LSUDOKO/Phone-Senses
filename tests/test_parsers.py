@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from phone_senses.parsers import bills, deliveries, money, otp, scam
+from phone_senses.kinward_core.parsers import bills, deliveries, money, otp, scam
 
 FIX = Path(__file__).parent / "fixtures"
 MONEY = json.loads((FIX / "sms_money.json").read_text(encoding="utf-8"))

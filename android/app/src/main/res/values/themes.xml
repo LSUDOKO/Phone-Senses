@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand tokens from brand/banner.svg. Compose draws the screens; this only avoids a white flash at start. -->
+    <style name="Theme.PhoneSenses" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+    <color name="paper">#F1F1EE</color>
+    <color name="ink">#050507</color>
+    <color name="electric">#1F2BFF</color>
+</resources>
