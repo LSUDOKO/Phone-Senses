@@ -27,6 +27,7 @@
   "reason.parcel_delivery_fee": "कहता है कि आपका पार्सल अटका है और आपको कुछ करना होगा।",
   "reason.refund_bait": "क्लिक करने या ऐप डालने पर रिफ़ंड का लालच देता है।",
   "reason.asks_to_install_an_app": "कोई ऐप इंस्टॉल करने को कहता है।",
+  "reason.asks_for_upi_pin_to_receive_money": "पैसे पाने के लिए UPI PIN माँगता है। पैसे पाने के लिए कभी PIN नहीं डालना पड़ता।",
   "reason.asks_for_otp_pin": "आपका OTP, PIN या पासवर्ड माँगता है।",
   "reason.police_authority_threat": "पुलिस, CBI या कानूनी कार्रवाई की धमकी देता है।",
   "reason.keeps_you_isolated_secret": "परिवार से बात छिपाने को कहता है।",

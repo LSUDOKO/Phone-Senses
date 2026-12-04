@@ -16,8 +16,13 @@ from . import scam_cn
 CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")   # Chinese characters
 
 I = re.IGNORECASE
+# Links with a scheme or www., known shorteners, and bare domains ("sbikyc-update.xyz"), which phones turn into
+# links too. Bare domains need a TLD from this list, so "Rs.500", "e.g." or "photo.jpg" never count.
+BARE_TLDS = ("com|in|net|org|info|xyz|top|site|club|online|live|icu|buzz|shop|click|link|rest|co|ly|cc|tk|ml|ga|cf|"
+             "app|io|me|vip|win|bid|loan|work|support|help|cloud")
 URL = re.compile(r"\b((?:https?://|www\.)[^\s]+|(?:bit\.ly|tinyurl\.com|goo\.gl|t\.ly|cutt\.ly|is\.gd|rb\.gy|"
-                 r"shorturl\.at|tiny\.cc|ow\.ly)/[^\s]*)", I)
+                 r"shorturl\.at|tiny\.cc|ow\.ly)/[^\s]*)|(?<![@\w.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+                 rf"(?:{BARE_TLDS})(?![\w-])(?:/[^\s]*)?)", I)
 SHORTENERS = ("bit.ly", "tinyurl.com", "goo.gl", "t.ly", "cutt.ly", "is.gd", "rb.gy", "shorturl.at",
               "tiny.cc", "ow.ly")
 BRANDS = ("sbi", "hdfc", "icici", "axis", "kotak", "paytm", "phonepe", "gpay", "indiapost", "amazon",
@@ -44,10 +49,18 @@ RULES: list[tuple[str, int, re.Pattern]] = [
                                    r"get|link)\b|\bto\s+get\s+your\s+refund\b", I | re.S)),
     ("asks to install an app", 35, re.compile(r"\.apk\b|\b(install|download)\s+(?:this|the|our)?\s*app\b|"
                                               r"\b(anydesk|teamviewer|quicksupport|rustdesk)\b", I)),
+    # Receiving money never needs a PIN: a PIN only ever sends money (UPI "collect" and QR tricks).
+    ("asks for UPI PIN to receive money", 60, re.compile(
+        r"\b(?:enter|type|put|use)\b.{0,15}\bpin\b.{0,40}\b(?:receive|get|claim)\b.{0,40}"
+        r"(?:\b(?:rs\.?|inr|money|cashback|refund|amount|payment)\b|₹)|"
+        r"(?:\b(?:receive|get|claim)\b.{0,60}(?:\b(?:rs\.?|inr|money|cashback|refund|amount|payment)\b|₹)"
+        r".{0,60}\b(?:enter|type|put)\b.{0,15}\bpin\b)|"
+        r"\bscan\b.{0,40}\bqr\b.{0,60}\b(?:receive|refund|cashback)\b", I | re.S)),
     ("asks for OTP / PIN", 30, re.compile(r"\b(share|send|tell|forward)\b.{0,20}\b(otp|pin|cvv|password)\b", I)),
     ("police / authority threat", 35, re.compile(
         r"\b(digital\s+arrest|arrest\s+warrant|money\s+laundering|narcotics|drugs?\s+(?:found|in\s+(?:your|the)\s+"
-        r"(?:parcel|package))|(?:cbi|ncb|customs|cyber\s*(?:crime|cell)|police|enforcement\s+directorate|trai|"
+        r"(?:parcel|package))|(?:contains?|containing|with)\s+(?:illegal\s+)?(?:drugs?|fake\s+passports?)|"
+        r"(?:parcel|package|courier)\b.{0,60}\b(?:illegal|seized|case\s+(?:has\s+been\s+)?registered)|(?:cbi|ncb|customs|cyber\s*(?:crime|cell)|police|enforcement\s+directorate|trai|"
         r"income\s+tax)\b.{0,60}\b(?:case|complaint|warrant|arrest|fir|investigation|disconnect(?:ed)?|"
         r"suspend(?:ed)?|legal\s+action))", I | re.S)),
     ("keeps you isolated / secret", 30, re.compile(
@@ -70,7 +83,7 @@ RULES: list[tuple[str, int, re.Pattern]] = [
         r"(?:खाता|अकाउंट|सिम|केवाईसी|KYC).{0,40}(?:बंद|ब्लॉक|निलंबित|अपडेट\s*करें)|"
         r"\b(?:account|khata|sim)\s+(?:band|block|bandh)\s+ho\s+(?:jayega|jaega|jayegi|gaya)\b", I | re.S)),
     ("Hindi: electricity cut threat", 30, re.compile(
-        r"बिजली.{0,60}(?:कट|काट|बंद)|\bbijli\b.{0,40}\b(?:kat|cut|band)\b", I | re.S)),
+        r"बिजली.{0,60}(?:कट|काट|बंद)|\bbijli\b.{0,40}\b(?:ka+t\w*|cut|band)\b", I | re.S)),
     ("Hindi: asks for OTP", 30, re.compile(
         r"(?:ओटीपी|OTP|पिन|कोड).{0,20}(?:बताएं|बताइए|बताओ|शेयर\s*करें|भेजें|भेजो)|"
         r"\b(?:otp|pin|code)\s+(?:batao|bata\s+do|bataiye|share\s+karo|share\s+kijiye|bhejo|bhej\s+do)\b", I | re.S)),
@@ -79,6 +92,11 @@ RULES: list[tuple[str, int, re.Pattern]] = [
 CALL_NUMBER = re.compile(r"\b(?:call|contact|whatsapp|dial)\b[^0-9+]{0,25}(\+?\d[\d\s-]{8,14}\d)", I)
 PAY_WITH_LINK = re.compile(r"\b(pay|fee|charges?|penalty)\b", I)
 DO_NOT_SHARE = re.compile(r"\b(do\s+not|don't|never)\s+share\b", I)
+# The advice ("No PIN is needed to receive money"), in one sentence, so "Never share your PIN. Enter UPI PIN to
+# receive Rs 5000" still counts.
+NO_PIN_NEEDED = re.compile(r"\b(?:no|never\s+(?:needs?|requires?)\s+(?:a\s+|your\s+)?)\s*(?:upi\s+)?pin\b"
+                           r"[^.!?\n]{0,25}\breceiv|\breceiv\w*[^.!?\n]{0,25}\b(?:never|no|not|doesn'?t)\b[^.!?\n]{0,20}"
+                           r"\bpin\b", I)
 
 
 def _domain(url: str) -> str:
@@ -100,10 +118,12 @@ def score(body: str) -> dict:
             continue
         if name == "asks for OTP / PIN" and DO_NOT_SHARE.search(text):
             continue
+        if name == "asks for UPI PIN to receive money" and NO_PIN_NEEDED.search(text):
+            continue
         total += weight
         reasons.append(f"{name}: '{m.group(0)[:40].strip()}'")
 
-    urls = [u.rstrip(".,)") for u in URL.findall(text)]
+    urls = [u.rstrip(".,)") for u in (a or b for a, b in URL.findall(text))]
     domains = [d for d in (_domain(u) for u in urls) if d]
     flagged_domain = False
     for d in domains:

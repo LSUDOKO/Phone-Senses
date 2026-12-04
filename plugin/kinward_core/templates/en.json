@@ -27,6 +27,7 @@
   "reason.parcel_delivery_fee": "Says a parcel is stuck and needs you to act.",
   "reason.refund_bait": "Offers a refund if you click or install something.",
   "reason.asks_to_install_an_app": "Asks you to install an app.",
+  "reason.asks_for_upi_pin_to_receive_money": "Asks for your UPI PIN to receive money. Receiving money never needs a PIN.",
   "reason.asks_for_otp_pin": "Asks for your OTP, PIN or password.",
   "reason.police_authority_threat": "Threatens police, CBI or legal action.",
   "reason.keeps_you_isolated_secret": "Tells you to keep it secret from your family.",
