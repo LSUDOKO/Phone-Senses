@@ -151,6 +151,11 @@ def test_from_tripwire():
     ("No worries, it's me ACDE", "unclear"),   # a denial has no reason to carry the code
     ("I have no idea what this is", "unclear"),
     ("Yes no", "unclear"), ("", "unclear"), ("call me", "unclear"),
+    ("No no", "no"), ("Nahi.", "no"), ("It wasn't me", "no"), ("Main nahi hoon", "no"), ("Maine nahi bheja", "no"),
+    ("मैंने नहीं भेजा", "no"),
+    # friendly replies that start with a no-word but confirm: never red
+    ("No problem, it's me", "unclear"), ("Nahi yaar, main hi hoon", "unclear"), ("No worries Ma, it's me only", "unclear"),
+    ("Main nahi aa paunga aaj, par message maine hi bheja tha", "unclear"), ("No problem Ma 🙂", "unclear"),
 ])
 def test_read_reply_is_strict(text, event):
     assert verify.read_reply(text, "ACDE") == event
@@ -177,6 +182,7 @@ def test_only_an_explicit_no_is_red():
     assert rp([(t0 + 30, "YES ACDE"), (t0 + 90, "no, not me")], code, t0, t0 + 120)["state"] == "denied"
     assert rp([(t0 + 30, "NO"), (t0 + 90, "YES ACDE")], code, t0, t0 + 120)["state"] == "denied"
     assert rp([(t0 - 3600, "NO")], code, t0, t0 + 60)["state"] == "pending"                 # an old message
+    assert rp([(t0 + 30, "YES ACDE"), (t0 + 90, "No problem Ma 🙂")], code, t0, t0 + 120)["colour"] == "green"
 
 
 def test_verify_cards_follow_the_colour_rules():

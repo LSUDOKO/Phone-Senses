@@ -289,6 +289,34 @@ def test_kin_verify_silence_and_unclear_replies_stay_amber(env):
     assert expired["state"] == "expired" and expired["colour"] == "amber" and "scam" not in json.dumps(expired).lower()
 
 
+def test_a_typed_no_never_turns_another_requesters_check_red(env):
+    """The son is family for both Mummy and Papa, and both asked. A typed "No" carries no check code, so it
+    can't say whose question it answers: both stay amber, flagged unclear, and the son is asked to tap a button."""
+    dad = "+919000000103"
+    mum_member = joined_son(env)
+    mum_device = env.device
+    env.sign_in(phone=dad, name="Papa")
+    dad_member, code = invite_son(env)
+    env.whatsapp(SON, f"JOIN {code}")
+    v_mum = env.call("POST", "/v1/verify", {"member_id": mum_member}, device=mum_device).json()["id"]
+    v_dad = env.call("POST", "/v1/verify", {"member_id": dad_member["id"]}).json()["id"]
+    dad_yes = env.wa.outbox[-1]["buttons"][0]
+
+    asked = env.whatsapp(SON, "No")
+    mum = env.call("GET", f"/v1/verify/{v_mum}", device=mum_device).json()
+    dad_card = env.call("GET", f"/v1/verify/{v_dad}").json()
+    assert (mum["colour"], dad_card["colour"]) == ("amber", "amber")
+    assert "not clearly" in mum["hint"] and "not clearly" in dad_card["hint"]
+    assert "tap Yes or No" in to(asked, SON)[0]["text"] and not to(asked, ME) and not to(asked, dad)
+
+    env.whatsapp(SON, f"yes {dad_yes.rsplit(':', 1)[1]}")                    # the code says which question
+    assert env.call("GET", f"/v1/verify/{v_dad}").json()["colour"] == "green"
+    assert env.call("GET", f"/v1/verify/{v_mum}", device=mum_device).json()["colour"] == "amber"
+    env.whatsapp(SON, payload=f"KV:{v_mum}:NO")                                # a button names its check
+    assert env.call("GET", f"/v1/verify/{v_mum}", device=mum_device).json()["colour"] == "red"
+    assert env.call("GET", f"/v1/verify/{v_dad}").json()["colour"] == "green"
+
+
 def test_whatsapp_requester_hears_the_answer(env):
     member = joined_son(env)
     env.whatsapp(ME, "hi")                                                    # Mummy also uses the bot

@@ -221,32 +221,49 @@ def verify_status(conn, user: dict, vid: int, now: int) -> dict | None:
     return {"id": vid, "member": row["name"], **verify.card(_state(dict(row), now), row["name"], user["lang"])}
 
 
-def _open_check(conn, sender: str, inc, retention_s: int, now: int) -> tuple[dict, str] | None:
-    """(verification, reply text) when this message answers a Kin Verify question sent to this number."""
+def _open_checks(conn, sender: str, inc, retention_s: int, now: int) -> list[tuple[dict, str]]:
+    """[(verification, reply text)] when this message answers Kin Verify questions sent to this number.
+
+    A button names its check. Typed text is matched to the newest open check, unless several people asked
+    this number: then only a check code in the text says which question it answers, and without one the
+    reply counts as unclear for each of them, so one person's "No" never turns someone else's screen red."""
     q = (select(verifications, family.c.phone, family.c.name).join(family, family.c.id == verifications.c.member_id)
          .where(family.c.phone == sender, family.c.status == "active"))
     if inc.kind == "button" and inc.payload.startswith("KV:"):
         parts = inc.payload.split(":")
         if len(parts) < 3 or not parts[1].isdigit():
-            return None
+            return []
         row = conn.execute(q.where(verifications.c.id == int(parts[1]))).mappings().first()
         if not row:
-            return None
-        return dict(row), ("YES " + parts[3]) if parts[2] == "YES" and len(parts) > 3 else "NO" if parts[2] == "NO" else ""
+            return []
+        return [(dict(row), ("YES " + parts[3]) if parts[2] == "YES" and len(parts) > 3 else "NO" if parts[2] == "NO" else "")]
     if inc.kind != "text":
-        return None
-    row = conn.execute(q.where(verifications.c.state.in_(("pending", "expired")),
-                               verifications.c.started_at >= now - retention_s)
-                       .order_by(verifications.c.started_at.desc())).mappings().first()
-    return (dict(row), inc.text) if row else None
+        return []
+    rows = [dict(r) for r in conn.execute(q.where(verifications.c.state.in_(("pending", "expired")),
+                                                  verifications.c.started_at >= now - retention_s)
+                                          .order_by(verifications.c.started_at.desc())).mappings()]
+    if not rows:
+        return []
+    words = {w.strip(verify.PUNCT) for w in inc.text.upper().split()}
+    coded = [r for r in rows if r["code"] in words]
+    if len(coded) == 1:
+        return [(coded[0], inc.text)]
+    if len({r["user_id"] for r in rows}) > 1:
+        return [(r, "") for r in rows]
+    return [(rows[0], inc.text)]
 
 
 def member_reply(conn, inc, transport, retention_s: int, now: int) -> bool:
     """Apply a family member's answer. True when the message was an answer."""
-    found = _open_check(conn, inc.sender, inc, retention_s, now)
+    found = _open_checks(conn, inc.sender, inc, retention_s, now)
     if not found:
         return False
-    v, text = found
+    if len(found) > 1:
+        for v, _ in found:
+            conn.execute(verifications.update().where(verifications.c.id == v["id"]).values(unclear=True))
+        transport.send_text(inc.sender, say("verify.which_check", lang_of(inc.text)))
+        return True
+    v, text = found[0]
     event = verify.read_reply(text, v["code"])
     before = _state(v, now)["state"]
     after = verify.step(before, event)

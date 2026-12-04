@@ -74,6 +74,7 @@
   "verify.sent": "We've asked {name} on WhatsApp. Don't send money until {name} confirms.",
   "verify.no_member": "{name} hasn't accepted your family invite yet, so we can't ask them.",
   "verify.thanks_member": "Thank you. We've told {name}.",
+  "verify.which_check": "More than one person is waiting for your answer. Please tap Yes or No under the question you're answering.",
   "recover.title": "If money was taken, do this now:",
   "recover.1": "Call 1930 (National Cyber Crime Helpline) now. Money is more often frozen when it is reported within hours.",
   "recover.2": "Call your bank on the number on your card or in its official app. Block UPI, cards and net banking.",
