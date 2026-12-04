@@ -29,6 +29,7 @@ log = logging.getLogger("phone_senses")
 
 NEEDS_APPROVAL = frozenset({"phone_sms_send", "phone_call", "phone_photo", "phone_otp_reveal", "phone_watch_remove"})
 COUNTERSIGN_SECONDS = 22          # Hermes gives a pre_tool_call hook 30 s before it fails closed
+PHONE_PROMPT_MAX = 200            # the longest text the helper puts on the fingerprint prompt
 GUARDIAN_KEY = "phone_guardian_alert"
 
 
@@ -130,7 +131,7 @@ def _now() -> dt.datetime:
 def countersign(what: str) -> tuple[bool, str]:
     """Ask for the fingerprint on the phone. (approved, reason if not)."""
     try:
-        data = client.get_client().post("/v1/fingerprint", {"reason": what[:200], "seconds": COUNTERSIGN_SECONDS - 2},
+        data = client.get_client().post("/v1/fingerprint", {"reason": what, "seconds": COUNTERSIGN_SECONDS - 2},
                                         timeout=COUNTERSIGN_SECONDS)
     except client.PhoneError as exc:
         return False, f"the phone could not take the fingerprint check ({exc.code})"
@@ -176,6 +177,12 @@ def _decide(tool_name: str, args: dict, task_id: str) -> dict | None:
     if hit:
         base["rule"] = hit["rule"]
     if _setting_bool("countersign", False) and key != GUARDIAN_KEY:
+        if len(message) > PHONE_PROMPT_MAX:   # a cut-off prompt would approve words the user never saw
+            _receipt({**base, "decision": "refused_on_phone"})
+            return {"action": "block",
+                    "message": f"Not sent: this is too long to show in full on the phone's fingerprint prompt "
+                               f"({len(message)} of at most {PHONE_PROMPT_MAX} characters, with the description). "
+                               "Nothing was done. Send it as shorter messages, each approved on its own."}
         ok, why = countersign(message)
         _receipt({**base, "decision": "countersigned" if ok else "refused_on_phone"})
         if not ok:

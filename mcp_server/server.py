@@ -161,7 +161,9 @@ class Server:
                 "description": fn.get("description", ""),
                 "inputSchema": fn.get("parameters") or {"type": "object", "properties": {}},
                 "annotations": {
-                    "readOnlyHint": name in READ_ONLY,
+                    # a read that can also act (scam_guard texting the guardian) is not read-only: clients
+                    # skip their prompt for read-only tools and ignore destructiveHint on them
+                    "readOnlyHint": name in READ_ONLY and not self.may_act(name),
                     "destructiveHint": self.may_act(name),   # clients without elicitation then ask first
                     "openWorldHint": name in ("phone_sms_send", "phone_call"),
                 },
