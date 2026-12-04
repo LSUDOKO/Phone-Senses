@@ -16,7 +16,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 from kinward_core import say
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import case, select
+from sqlalchemy.exc import IntegrityError
 
 from . import auth, bot, db, flows, otp, whatsapp
 from .config import Settings
@@ -217,17 +218,22 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
         if "sms" not in methods:
             raise HTTPException(404, "not found")
         phone, now = flows.norm_phone(body.phone), int(time.time())
-        row = c.execute(select(otp_challenges).where(otp_challenges.c.phone == phone)).mappings().first()
-        window, sends = (row["window_start"], row["sends"]) if row and now - row["window_start"] < 3600 else (now, 0)
-        if sends >= auth.OTP_SENDS_PER_HOUR:
-            raise HTTPException(429, "too many codes for this number; try again in an hour")
         code = auth.new_otp()
         values = dict(code_hash=auth.code_hash(settings.server_key, phone, code), expires_at=now + auth.OTP_TTL_S,
-                      attempts=0, window_start=window, sends=sends + 1)
-        if row:
-            c.execute(otp_challenges.update().where(otp_challenges.c.phone == phone).values(**values))
-        else:
-            c.execute(otp_challenges.insert().values(phone=phone, **values))
+                      attempts=0)
+        # One conditional UPDATE, so parallel requests can't all read "4 sent" and each send a fifth code.
+        ch = otp_challenges.c
+        this_hour = ch.window_start > now - 3600
+        sent = c.execute(otp_challenges.update()
+                         .where(ch.phone == phone, ~this_hour | (ch.sends < auth.OTP_SENDS_PER_HOUR))
+                         .values(**values, window_start=case((this_hour, ch.window_start), else_=now),
+                                 sends=case((this_hour, ch.sends + 1), else_=1))).rowcount
+        if sent != 1:
+            try:
+                with c.begin_nested():
+                    c.execute(otp_challenges.insert().values(phone=phone, window_start=now, sends=1, **values))
+            except IntegrityError:          # the number has a challenge: this hour's codes are used up
+                raise HTTPException(429, "too many codes for this number; try again in an hour") from None
         otp_provider.send(phone, otp.sms_text(code, settings.android_app_hash))
         log.info("otp sent")
         out = {"ok": True, "expires_in": auth.OTP_TTL_S}
@@ -240,14 +246,19 @@ def create_app(settings: Settings | None = None, transport=None, otp_provider=No
         if "sms" not in methods:
             raise HTTPException(404, "not found")
         phone, now = flows.norm_phone(body.phone), int(time.time())
-        row = c.execute(select(otp_challenges).where(otp_challenges.c.phone == phone)).mappings().first()
-        if not row or row["expires_at"] < now or row["attempts"] >= auth.OTP_ATTEMPTS:
+        ch = otp_challenges.c
+        live = (ch.phone == phone) & (ch.expires_at >= now)
+        # Count the attempt before comparing, in one conditional UPDATE: parallel guesses each take one of the
+        # OTP_ATTEMPTS, instead of all reading "0 tries so far" and getting unlimited guesses at the code.
+        if c.execute(otp_challenges.update().where(live, ch.attempts < auth.OTP_ATTEMPTS)
+                     .values(attempts=ch.attempts + 1)).rowcount != 1:
             raise HTTPException(401, "code expired; ask for a new one")
+        row = c.execute(select(otp_challenges).where(ch.phone == phone)).mappings().first()
         if not secrets.compare_digest(row["code_hash"], auth.code_hash(settings.server_key, phone, body.code)):
-            c.execute(otp_challenges.update().where(otp_challenges.c.phone == phone)
-                      .values(attempts=row["attempts"] + 1))
             return JSONResponse({"detail": "wrong code"}, status_code=401)    # not raised: keep the attempt count
-        c.execute(otp_challenges.update().where(otp_challenges.c.phone == phone).values(expires_at=0))
+        if c.execute(otp_challenges.update().where(live, ch.code_hash == row["code_hash"])
+                     .values(expires_at=0)).rowcount != 1:                     # used by a parallel request
+            raise HTTPException(401, "code expired; ask for a new one")
         return issue_device(c, flows.get_or_create_user(c, phone, now), now)
 
     # --- consent and my data --------------------------------------------------------------------

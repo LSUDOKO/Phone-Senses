@@ -154,6 +154,34 @@ def test_code_sends_are_rate_limited(env):
     assert env.http.post("/v1/auth/start", json={"phone": "12"}).status_code == 400
 
 
+def _in_parallel(n, fn):
+    import threading
+    out, threads = [], [threading.Thread(target=lambda i=i: out.append(fn(i))) for i in range(n)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    return out
+
+
+def test_parallel_guesses_still_get_only_five_tries(env, monkeypatch):
+    """The attempt count was read, compared, then written back: guesses sent at the same moment all read
+    "0 tries so far", so one burst could check far more than OTP_ATTEMPTS codes against a 6-digit code."""
+    code = env.http.post("/v1/auth/start", json={"phone": ME}).json()["dev_code"]
+    real = auth.code_hash
+    monkeypatch.setattr(auth, "code_hash", lambda *a: (time.sleep(0.05), real(*a))[1])   # a slow server
+    wrong = [f"{(int(code) + i) % 10 ** 6:06d}" for i in range(1, 21)]
+    answers = _in_parallel(20, lambda i: TestClient(env.app).post(
+        "/v1/auth/verify", json={"phone": ME, "code": wrong[i]}).json()["detail"])
+    assert answers.count("wrong code") == auth.OTP_ATTEMPTS                  # the others were never compared
+    assert env.http.post("/v1/auth/verify", json={"phone": ME, "code": code}).status_code == 401
+
+
+def test_parallel_requests_send_at_most_five_codes_an_hour(env, monkeypatch):
+    real = auth.new_otp
+    monkeypatch.setattr(auth, "new_otp", lambda: (time.sleep(0.05), real())[1])
+    _in_parallel(15, lambda i: TestClient(env.app).post("/v1/auth/start", json={"phone": ME}).status_code)
+    assert len(env.sms.outbox) == auth.OTP_SENDS_PER_HOUR
+
+
 def test_requests_fail_closed(env):
     env.sign_in()
     good = env.call("GET", "/v1/family")
