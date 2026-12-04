@@ -220,3 +220,38 @@ def test_receipt_chain_survives_parallel_writers(tmp_path):
         assert all(rows[i][0] == rows[i - 1][1] for i in range(1, len(rows)))
     finally:
         storage.set_connector(None)
+
+
+# --- OTP split across a notification's title and text ------------------------------------------
+
+def _split_otp_notification(app, title="Your DemoBank login OTP", content="482913"):
+    real = app.runner.run
+
+    def run(argv, timeout=15, stdin=None):
+        if argv[0] == "termux-notification-list":
+            when = time.strftime("%Y-%m-%d %H:%M:%S")
+            return json.dumps([{"id": 1, "packageName": "com.example.bank", "title": title, "content": content,
+                                "when": when}])
+        return real(argv, timeout, stdin)
+    app.runner.run = run
+
+
+def test_an_otp_split_between_title_and_text_is_masked(plugin):
+    """phone_otp_reveal reads title + text as one message and finds the code there, so the un-gated
+    readers must mask it the same way, or the code reaches the agent with no approval."""
+    ps, app = plugin
+    _split_otp_notification(app)
+    raw = ps.tools.HANDLERS["phone_notifications"]({})
+    assert "482913" not in raw and "[OTP hidden]" in raw
+    ps.tools.HANDLERS["phone_watch_add"]({"kind": "notification", "app": "bank"})
+    assert "482913" not in ps.tools.HANDLERS["phone_watch_check"]({})
+    assert "482913" not in ps.tools.HANDLERS["phone_brief"]({})
+    ps.settings["allow_otp_reveal"] = True
+    assert json.loads(ps.tools.HANDLERS["phone_otp_reveal"]({"purpose": "login"}))["code"] == "482913"
+
+
+def test_notification_fields_keep_their_own_words(plugin):
+    ps, app = plugin
+    _split_otp_notification(app, title="Mummy", content="Reached home. Order 123456 delivered on 12/11")
+    n = json.loads(ps.tools.HANDLERS["phone_notifications"]({}))["notifications"][0]
+    assert (n["title"], n["text"]) == ("Mummy", "Reached home. Order 123456 delivered on 12/11")

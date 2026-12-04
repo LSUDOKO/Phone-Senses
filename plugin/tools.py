@@ -196,11 +196,23 @@ def _is_noise(n: dict) -> bool:
     return pkg in SYSTEM_PACKAGES or pkg in MEDIA_PACKAGES or bool(NOISE_TITLES.search(n.get("title") or ""))
 
 
+def _mask_title_and_text(title: str, text: str) -> tuple[str, str]:
+    """Mask OTPs in a notification's title and text together, as ``phone_otp_reveal`` reads them: a title
+    "Your bank login OTP" with the text "482913" is one OTP, and masking each field alone would miss it."""
+    title = title.replace("\n", " ")
+    joined = otp.mask_text(f"{title}\n{text}")
+    masked_title, sep, masked_text = joined.partition("\n")
+    if not sep:                       # a code spanned both fields and its mask took the line break
+        return otp.mask_text(title), joined
+    return masked_title, masked_text
+
+
 def _norm_notification(n: dict) -> dict:
     pkg = str(n.get("packageName") or "")
     ts = _parse_time(n.get("when"))
-    return {"app": app_name(pkg), "package": pkg, "title": _cap(otp.mask_text(str(n.get("title") or "")), 200),
-            "text": _cap(otp.mask_text(str(n.get("content") or "")), BODY_CAP), "time": _fmt_time(ts), "ts": ts}
+    title, text = _mask_title_and_text(str(n.get("title") or ""), str(n.get("content") or ""))
+    return {"app": app_name(pkg), "package": pkg, "title": _cap(title, 200),
+            "text": _cap(text, BODY_CAP), "time": _fmt_time(ts), "ts": ts}
 
 
 def _norm_sms(m: dict) -> dict:
