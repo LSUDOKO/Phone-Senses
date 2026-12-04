@@ -26,7 +26,10 @@ NEXT = {("pending", "yes"): "confirmed", ("pending", "no"): "denied", ("pending"
 
 YES = {"YES", "Y", "YEAH", "YEP", "HAAN", "HAN", "HA", "HAA", "JI", "HANJI", "हाँ", "हां", "हा", "जी"}
 NO = {"NO", "N", "NOPE", "NAHI", "NAHIN", "NAI", "NA", "नहीं", "नही", "ना"}
-NOT_ME = re.compile(r"\bnot\s+me\b|\bmain\s+nahi\b|मैं\s+नहीं", re.IGNORECASE)
+# A denial is a bare "no" ("No", "Nahi.", "No no") or one of these phrases. "No problem, it's me" and
+# "Nahi yaar, main hi hoon" start with a no-word but confirm, so a leading no-word alone is not enough.
+NOT_ME = re.compile(r"\b(?:not|wasn'?t|isn'?t)\s+me\b|\bmain\s+nahi(?:n)?\s+(?:hu|hoon|hun|tha)\b|"
+                    r"\bmaine\s+nahi(?:n)?\b|मैं\s+नहीं\s+(?:हूँ|हूं|हु|था)|मैंने\s+नहीं", re.IGNORECASE)
 PUNCT = ".,!?;:'\"()[]-।"
 LETTERS = "ACDEFHJKMNPRTWXY"      # letters only (no look-alikes), so OTP masking never hides a check code
 
@@ -48,7 +51,7 @@ def read_reply(text: str, code: str) -> str:
         return "unclear"
     has_yes = any(t in YES for t in tokens)
     has_code = bool(code) and code.upper() in tokens
-    says_no = tokens[0] in NO or bool(NOT_ME.search(text))
+    says_no = all(t in NO for t in tokens) or bool(NOT_ME.search(text))
     if says_no and not has_yes and not has_code:     # someone denying has no reason to type the code
         return "no"
     if has_yes and has_code and not says_no:
