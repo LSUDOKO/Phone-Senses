@@ -94,6 +94,20 @@ def test_decision_is_typed():
     ("Call me back on 98765 43210 when free", "unsure", "ask_family"),
     ("Dinner at 8? Bring the kids.", "safe", "nothing_to_do"),
     ("   ", "unsure", "ask_family"),
+    # Common Indian scams that used to come back green ("safe")
+    ("Enter UPI PIN to receive Rs 5000 cashback in your account", "danger", "do_not_pay"),
+    ("To receive your refund of Rs 2000, scan the QR code and enter your UPI PIN", "danger", "do_not_pay"),
+    ("Never share your PIN. Enter UPI PIN to receive Rs 5000 cashback now", "danger", "do_not_pay"),
+    ("Visit sbikyc-update.xyz to keep using netbanking", "caution", "be_careful"),          # a link without http
+    ("Your PAN is not linked, netbanking access stopped. Link now at hdfc-pan.in", "caution", "be_careful"),
+    ("Your FedEx parcel from Mumbai contains drugs. A case has been registered. Press 1 to speak to the officer.",
+     "caution", "be_careful"),
+    ("Aaj raat aapki bijli kaat di jayegi, turant bill bharein", "caution", "be_careful"),
+    # ...and ordinary messages that must stay green
+    ("Received Rs 500 from Raju via UPI. No PIN needed to receive money.", "safe", "nothing_to_do"),
+    ("Meeting at 10.30 a.m. e.g. bring photo.jpg and report.pdf", "safe", "nothing_to_do"),
+    ("Mail me at raju.sharma@gmail.com", "safe", "nothing_to_do"),
+    ("Bijli aa gayi hai, ab theek hai", "safe", "nothing_to_do"),
 ])
 def test_check_text(text, verdict, action):
     d = decision.check_text(text)
