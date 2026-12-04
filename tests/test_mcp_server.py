@@ -192,8 +192,10 @@ def test_tools_that_ask_only_for_some_arguments_still_ask(mock_server, tmp_path)
     c = _client(mock_server, tmp_path, elicit=True)
     try:
         tools = {t["name"]: t for t in c.request("tools/list")["result"]["tools"]}
-        for name in ("phone_verify", "phone_clipboard", "phone_incident_mark"):
+        for name in ("phone_verify", "phone_clipboard", "phone_incident_mark", "phone_scam_guard"):
             assert tools[name]["annotations"]["destructiveHint"] is True, name
+            # clients skip their prompt for read-only tools and ignore destructiveHint on them
+            assert tools[name]["annotations"]["readOnlyHint"] is False, name
         before = len(app.runner.calls)
         out = c.call("phone_verify", {"who": "Mom"}, answer={"action": "decline"})
         assert out["isError"] is True and "Mom" in c.elicited

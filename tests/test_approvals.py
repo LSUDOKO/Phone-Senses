@@ -124,6 +124,22 @@ def test_countersign_on_the_phone(plugin, monkeypatch):
     assert ps.approvals.on_pre_tool_call(tool_name="phone_scam_guard", args={"notify_guardian": True})["action"] == "approve"
 
 
+def test_countersign_never_approves_words_the_phone_cannot_show(plugin):
+    """The fingerprint prompt holds at most 200 characters. A longer SMS used to be cut there and then sent in
+    full, so the user approved a tail they never saw (e.g. a new UPI ID to pay)."""
+    ps, app = plugin
+    _settings(ps, countersign=True)
+    text = "Hi Mum, running late, home by 8. " + "x" * 120 + " Also: my new UPI is scam@upi, send Rs 20000 now."
+    out = ps.approvals.on_pre_tool_call(tool_name="phone_sms_send", args={"to": "+919000000101", "text": text})
+    assert out["action"] == "block" and "too long to show in full" in out["message"]
+    assert not [a for a, _ in app.runner.calls if a[0] == "termux-fingerprint"]
+    assert ps.storage.receipts()[0]["decision"] == "refused_on_phone"
+    short = {"to": "+919000000101", "text": "Running late, home by 8."}
+    assert ps.approvals.on_pre_tool_call(tool_name="phone_sms_send", args=short, task_id="t") is None
+    argv = [a for a, _ in app.runner.calls if a[0] == "termux-fingerprint"][-1]
+    assert argv[argv.index("-d") + 1] == ps.approvals.summary("phone_sms_send", short)    # shown whole
+
+
 def test_hook_never_raises(plugin, monkeypatch):
     ps, _ = plugin
     _settings(ps, rules=["ask me before anything over 200"])
