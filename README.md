@@ -30,6 +30,12 @@
   <a href="#privacy-and-disclosures">Privacy</a>
 </p>
 
+<p align="center">
+  <a href="https://youtu.be/hjiYa1zP3Rs">
+    <img src="site/media/demo-video-thumb.jpg" alt="Watch the Phone Senses demo video on YouTube" width="80%">
+  </a><br>
+  <sub>▶ <a href="https://youtu.be/hjiYa1zP3Rs"><b>Watch the demo video on YouTube</b></a></sub>
+</p>
 
 ---
 
